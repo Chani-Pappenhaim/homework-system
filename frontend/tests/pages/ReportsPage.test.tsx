@@ -8,6 +8,7 @@ vi.mock('@/api/grades.api', () => ({
   gradesApi: {
     report: vi.fn(),
     exportReport: vi.fn(),
+    exportCourseSummary: vi.fn(),
   },
 }));
 vi.mock('@/lib/utils', async (importOriginal) => ({ ...(await importOriginal<object>()), downloadBlob: vi.fn() }));
@@ -177,8 +178,8 @@ describe('ReportsPage dates', () => {
     expect(screen.getByLabelText('הוגש מתאריך')).toHaveValue('2026-10-01');
     await waitFor(() => expect(report).toHaveBeenCalledWith({ courseId: 'c1', from: '2026-10-01', to: '2026-10-31' }));
 
-    await userEvent.click(screen.getByRole('button', { name: /ייצוא Excel/ }));
-    await waitFor(() => expect(downloadBlob).toHaveBeenCalledWith(expect.any(Blob), 'ציונים 01.10.2026 עד 31.10.2026.xlsx'));
+    await userEvent.click(screen.getByRole('button', { name: /פירוט הגשות/ }));
+    await waitFor(() => expect(downloadBlob).toHaveBeenCalledWith(expect.any(Blob), 'פירוט הגשות 01.10.2026 עד 31.10.2026.xlsx'));
     expect(gradesApi.exportReport).toHaveBeenCalledWith({ courseId: 'c1', from: '2026-10-01', to: '2026-10-31' });
   });
 
@@ -201,7 +202,7 @@ describe('ReportsPage dates', () => {
     const body = new Blob([JSON.stringify({ error: 'תאריך הסיום אינו תקין' })], { type: 'application/json' });
     (gradesApi.exportReport as any).mockRejectedValue({ isAxiosError: true, response: { status: 400, data: body } });
     renderWithProviders(<ReportsPage />);
-    await userEvent.click(await screen.findByRole('button', { name: /ייצוא Excel/ }));
+    await userEvent.click(await screen.findByRole('button', { name: /פירוט הגשות/ }));
     expect(await screen.findByText('תאריך הסיום אינו תקין')).toBeInTheDocument();
   });
 });
@@ -227,5 +228,26 @@ describe('ReportsPage - grading status markers', () => {
     withRow({ contentScore: null, awaitingReview: false, feedback: 'כל הכבוד' });
     renderWithProviders(<ReportsPage />);
     expect(await screen.findByText('משוב בלבד')).toBeInTheDocument();
+  });
+});
+
+describe('ReportsPage - course summary', () => {
+  it('downloads the chosen course as a summary table, named by the server', async () => {
+    const name = 'ציונים ריאקט סמינר קבוצה א.xlsx';
+    (gradesApi.exportCourseSummary as any).mockResolvedValue({
+      data: new Blob(['x']),
+      headers: { 'content-disposition': `attachment; filename="_.xlsx"; filename*=UTF-8''${encodeURIComponent(name)}` },
+    });
+    renderWithProviders(<ReportsPage />, { initialEntries: ['/?courseId=c1&from=2026-10-01'] });
+    await userEvent.click(await screen.findByRole('button', { name: /דוח מסכם לקורס/ }));
+    await waitFor(() => expect(downloadBlob).toHaveBeenCalledWith(expect.any(Blob), name));
+    expect(gradesApi.exportCourseSummary).toHaveBeenCalledWith({ courseId: 'c1', from: '2026-10-01' });
+  });
+
+  it('asks for a course before downloading the summary', async () => {
+    renderWithProviders(<ReportsPage />);
+    await userEvent.click(await screen.findByRole('button', { name: /דוח מסכם לקורס/ }));
+    expect(await screen.findByText('לדוח המסכם צריך לבחור קורס בסינון')).toBeInTheDocument();
+    expect(gradesApi.exportCourseSummary).not.toHaveBeenCalled();
   });
 });
