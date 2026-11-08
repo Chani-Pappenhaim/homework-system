@@ -31,6 +31,12 @@ vi.mock('../../src/services/attendance.service', () => ({
   getMyAttendance: vi.fn(async () => []),
 }));
 
+// The file name looks the course and its group up in the database.
+vi.mock('../../src/utils/download-name', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/utils/download-name')>()),
+  courseLabel: vi.fn(async () => 'אנגלית סמינר קבוצה א'),
+}));
+
 import request from 'supertest';
 import { createApp } from '../../src/app';
 import { signAccessToken } from '../../src/utils/jwt';
@@ -77,13 +83,14 @@ describe('attendance routes', () => {
     const res = await request(app).get('/api/courses/c1/attendance/template').set('Authorization', admin);
     expect(res.headers['content-type']).toContain('spreadsheetml');
     expect(res.headers['content-disposition']).toContain('attachment');
+    expect(res.headers['content-disposition']).toContain(encodeURIComponent('תבנית נוכחות אנגלית סמינר קבוצה א.xlsx'));
   });
 
-  it("exports the chosen days' attendance under the course's name", async () => {
+  it("exports the chosen days' attendance under the course's and group's name", async () => {
     const res = await request(app).get('/api/courses/c1/attendance/export?from=2026-10-01&to=2026-10-31').set('Authorization', admin);
     expect(res.status).toBe(200);
     expect(res.headers['content-type']).toContain('spreadsheetml');
-    expect(res.headers['content-disposition']).toContain(encodeURIComponent('נוכחות אנגלית.xlsx'));
+    expect(res.headers['content-disposition']).toContain(encodeURIComponent('נוכחות אנגלית סמינר קבוצה א 01.10.2026 עד 31.10.2026.xlsx'));
     expect(attendanceService.buildAttendanceExport).toHaveBeenCalledWith('c1', { from: '2026-10-01', to: '2026-10-31' });
   });
 

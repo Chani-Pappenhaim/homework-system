@@ -169,7 +169,7 @@ function FileTile({
           }}
           className="mt-1.5 w-full rounded-input border border-rule/30 bg-butter/30 py-1 text-[11px] font-semibold text-clay hover:bg-butter/50"
         >
-          סימני שראית/קראת
+          סמני שראית/קראת
         </button>
       )}
       {onUnmarkViewed && file.required && file.viewed && (
@@ -196,7 +196,7 @@ function FileTile({
             file.required ? 'bg-clay text-sheet opacity-100' : 'bg-ink text-sheet opacity-0 group-hover:opacity-100'
           )}
           aria-label={file.required ? 'ביטול סימון חובה' : 'סימון כקובץ חובה'}
-          title={file.required ? 'קובץ חובה - לחצי לביטול' : 'סימני כקובץ חובה לצפייה'}
+          title={file.required ? 'קובץ חובה - לחצי לביטול' : 'סמני כקובץ חובה לצפייה'}
         >
           <Star size={12} strokeWidth={2.5} fill={file.required ? 'currentColor' : 'none'} />
         </button>

@@ -12,7 +12,7 @@ import { Badge } from '@/components/ui/badge';
 import { PageHeader } from '@/components/ui/page-header';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SubmissionsImportDialog } from '@/components/teacher/SubmissionsImportDialog';
-import { downloadBlob, formatDate, formatDateTime, groupDisplayName, todayISO } from '@/lib/utils';
+import { downloadBlob, fileNameFrom, formatDate, formatDateTime, groupDisplayName, todayISO } from '@/lib/utils';
 import { getDownloadErrorMessage } from '@/lib/errors';
 import { dayRangeLabel, dayRangeParams } from '@/lib/date-range';
 import { unwrap } from '@/lib/api-utils';
@@ -100,10 +100,19 @@ export default function ReportsPage() {
   const exportMutation = useMutation({
     mutationFn: () => gradesApi.exportReport(Object.keys(filters).length ? filters : undefined),
     onSuccess: (res) => {
-      downloadBlob(res.data as Blob, `ציונים ${dayRangeLabel(filters) || todayISO()}.xlsx`);
+      downloadBlob(res.data as Blob, fileNameFrom(res, `פירוט הגשות ${dayRangeLabel(filters) || todayISO()}.xlsx`));
       setExportError('');
     },
     onError: async (e) => setExportError(await getDownloadErrorMessage(e, 'ייצוא הקובץ נכשל, נסי שוב')),
+  });
+
+  const summaryMutation = useMutation({
+    mutationFn: () => gradesApi.exportCourseSummary({ ...filters, courseId }),
+    onSuccess: (res) => {
+      downloadBlob(res.data as Blob, fileNameFrom(res, `ציונים ${dayRangeLabel(filters) || todayISO()}.xlsx`));
+      setExportError('');
+    },
+    onError: async (e) => setExportError(await getDownloadErrorMessage(e, 'ייצוא הדוח נכשל, נסי שוב')),
   });
 
   return (
@@ -114,8 +123,25 @@ export default function ReportsPage() {
         actions={
           <>
             {exportError && <span className="font-sans text-xs text-coral">{exportError}</span>}
-            <Button variant="outline" size="sm" loading={exportMutation.isPending} onClick={() => exportMutation.mutate()}>
-              <Download size={13} /> ייצוא Excel
+            <Button
+              variant="outline"
+              size="sm"
+              loading={summaryMutation.isPending}
+              onClick={() => (courseId ? summaryMutation.mutate() : setExportError('לדוח המסכם צריך לבחור קורס בסינון'))}
+              title={courseId
+                ? 'טבלה מסכמת של הקורס: שורה לכל תלמידה, עמודה לכל מטלה ואחוז הגשה. גיליון לציון ההגשה וגיליון לציון התוכן, איחורים באדום. עם תאריכים - המטלות שמועד ההגשה שלהן בטווח'
+                : 'בחרי קורס כדי להוריד את הטבלה המסכמת שלו'}
+            >
+              <Download size={13} /> דוח מסכם לקורס
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              loading={exportMutation.isPending}
+              onClick={() => exportMutation.mutate()}
+              title="כל ההגשות לפי הסינון, שורה לכל הגשה, עם תאריכים ומשוב"
+            >
+              <Download size={13} /> פירוט הגשות
             </Button>
             <Button variant="outline" size="sm" onClick={() => setImportOpen(true)}>
               <Upload size={13} /> ייבוא הגשות

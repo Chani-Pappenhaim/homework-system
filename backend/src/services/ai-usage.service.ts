@@ -3,6 +3,7 @@ import { cloudinary } from '../config/cloudinary';
 import {
   freeQuotaDayStart,
   freeTierExhaustedUntil,
+  freeRequestsSentToday,
   learnedFreeDailyLimit,
   nextFreeQuotaReset,
 } from './gemini-quota';
@@ -60,8 +61,10 @@ export interface GeminiQuotaStatus {
   paidKeyConfigured: boolean;
   /** The teacher's setting for when calls may move to the paid key. */
   paidFallback: AiPaidFallback;
-  /** Free-tier calls answered since the quota last reset. */
+  /** Free-tier requests since the quota last reset, as Google counts them: answered or not. */
   freeRequestsToday: number;
+  /** Of them, the ones that came back with an answer. */
+  freeAnsweredToday: number;
   /** Free requests allowed per day: GEMINI_FREE_DAILY_LIMIT, else what Google reported. */
   freeDailyLimit: number | null;
   /** ISO time of the next daily reset (midnight Pacific). */
@@ -93,13 +96,14 @@ function configuredDailyLimit(): number | null {
 }
 
 export async function getSummary(): Promise<AiUsageSummary> {
-  const [logs, exhaustedUntil, learnedLimit, settings] = await Promise.all([
+  const [logs, exhaustedUntil, learnedLimit, settings, sentToday] = await Promise.all([
     prisma.aiUsageLog.findMany({
       select: { type: true, tier: true, tokensInput: true, tokensOutput: true, costUsd: true, createdAt: true },
     }),
     freeTierExhaustedUntil(),
     learnedFreeDailyLimit(),
     getAiSettings(),
+    freeRequestsSentToday(),
   ]);
 
   // Build the last 12 months as ordered buckets, newest first
@@ -153,7 +157,9 @@ export async function getSummary(): Promise<AiUsageSummary> {
       freeKeyConfigured: Boolean(process.env.GEMINI_API_KEY),
       paidKeyConfigured: Boolean(process.env.GEMINI_API_KEY_PAID),
       paidFallback: settings.paidFallback,
-      freeRequestsToday,
+      // The counter starts with the day; older answers (or a Redis outage) fall back to the log.
+      freeRequestsToday: Math.max(freeRequestsToday, sentToday ?? 0),
+      freeAnsweredToday: freeRequestsToday,
       freeDailyLimit: configuredDailyLimit() ?? learnedLimit,
       resetsAt: nextFreeQuotaReset(now).toISOString(),
       freeExhaustedUntil: exhaustedUntil?.toISOString() ?? null,

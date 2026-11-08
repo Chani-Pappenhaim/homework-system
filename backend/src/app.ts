@@ -45,6 +45,8 @@ export function createApp() {
   app.use(cors({
     origin: process.env.FRONTEND_URL,
     credentials: true,
+    // Downloads are named by the server (course and group); the page reads the name from here.
+    exposedHeaders: ['Content-Disposition'],
   }));
   app.use(originGuard(process.env.FRONTEND_URL));
   // Text fields may hold pictures inlined as base64 (pasted, or from content

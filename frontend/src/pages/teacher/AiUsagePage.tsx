@@ -240,9 +240,15 @@ function GeminiQuotaCard({ quota, free, paid }: {
                 .
               </p>
             )}
+            {quota.freeAnsweredToday !== undefined && quota.freeRequestsToday > quota.freeAnsweredToday && (
+              <p className="text-xs text-ink-soft">
+                {(quota.freeRequestsToday - quota.freeAnsweredToday).toLocaleString()} מהבקשות לא הסתיימו בתשובה (למשל
+                כש-Google עמוס) ונוסו שוב אוטומטית. Google סופרת גם אותן.
+              </p>
+            )}
             <p className="text-xs text-ink-soft">
               המכסה מתאפסת ב-{formatTime(quota.resetsAt)} (חצות בשעון קליפורניה). במסלול החינמי אין הגבלה על סך
-              הטוקנים - רק על מספר הבקשות ביום ובדקה.
+              הטוקנים - רק על מספר הבקשות ביום ובדקה. כל בדיקה או יצירת בוחן היא בקשה אחת, גם של תרגיל גדול.
             </p>
           </div>
         )}

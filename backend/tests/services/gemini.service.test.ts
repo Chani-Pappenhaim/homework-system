@@ -6,6 +6,7 @@ vi.mock('../../src/config/prisma', () => ({
 // The free-tier state lives in Redis; each test sets where calls are routed.
 vi.mock('../../src/services/gemini-quota', () => ({
   routeFreeTier: vi.fn(),
+  countFreeRequest: vi.fn(),
   markFreeTierExhausted: vi.fn(),
   markFreeTierAvailable: vi.fn(),
 }));
@@ -526,5 +527,38 @@ describe('gemini.service.paidCallCostUsd', () => {
     process.env.GEMINI_PRICE_INPUT_PER_1M = '0.10';
     process.env.GEMINI_PRICE_OUTPUT_PER_1M = '';
     expect(paidCallCostUsd(1_000_000, 1_000_000, new Date('2026-10-14T12:00:00Z'))).toBeCloseTo(0.1 + 3.75, 6);
+  });
+});
+
+describe('gemini.service - counting free requests the way Google does', () => {
+  beforeEach(() => {
+    p.aiUsageLog.create.mockResolvedValue({});
+    q.routeFreeTier.mockResolvedValue('free');
+  });
+
+  it('counts an answered request on the free key', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(geminiOk(JSON.stringify({ code_review: '', verbal_review: '', score: 90 }))));
+    await reviewCode('x', 'T');
+    expect(q.countFreeRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts a request that failed on Google\'s side, which the queue will retry', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 503, text: async () => 'overloaded' }));
+    await expect(reviewCode('x', 'T')).rejects.toThrow(/503/);
+    expect(q.countFreeRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts a request it stopped waiting for', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(Object.assign(new Error('timeout'), { name: 'TimeoutError' })));
+    await expect(reviewCode('x', 'T')).rejects.toThrow(/timed out/);
+    expect(q.countFreeRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not count a request Google turned away for a limit, or one that never reached it', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 429, text: async () => '{}' }));
+    await expect(reviewCode('x', 'T')).rejects.toThrow(/429/);
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('fetch failed')));
+    await expect(reviewCode('x', 'T')).rejects.toThrow(/Cannot reach/);
+    expect(q.countFreeRequest).not.toHaveBeenCalled();
   });
 });

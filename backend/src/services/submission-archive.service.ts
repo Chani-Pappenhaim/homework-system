@@ -5,6 +5,8 @@ import { AppError } from '../utils/errors';
 import { toDeliveryUrl } from '../utils/storage';
 import { ensureExtension } from '../utils/mime';
 import { createNameAllocator, safeSegment } from '../utils/archive-names';
+import { downloadFileName } from '../utils/download-name';
+import { groupDisplayName, groupNameSelect } from '../utils/group-name';
 
 export interface ArchiveEntry {
   /** Path inside the archive: "<student>/<file>". */
@@ -31,6 +33,7 @@ export async function planAssignmentArchive(assignmentId: string): Promise<Archi
     where: { id: assignmentId },
     select: {
       title: true,
+      lesson: { select: { course: { select: { name: true, group: { select: groupNameSelect } } } } },
       submissions: {
         where: { fileUrl: { not: null } },
         select: { fileUrl: true, fileName: true, student: { select: { name: true } } },
@@ -51,7 +54,10 @@ export async function planAssignmentArchive(assignmentId: string): Promise<Archi
     const file = safeSegment(ensureExtension(s.fileName || 'file', url));
     return { path: `${folder}/${file}`, url };
   });
-  return { fileName: `${safeSegment(assignment.title, 'הגשות')}.zip`, entries };
+  // The course and its group too, so archives of same-named assignments in two groups stay apart.
+  const course = assignment.lesson?.course;
+  const fileName = downloadFileName([safeSegment(assignment.title, 'הגשות'), course?.name, groupDisplayName(course?.group)], 'zip');
+  return { fileName, entries };
 }
 
 /**

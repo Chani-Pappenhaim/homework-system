@@ -1,7 +1,7 @@
 import type { AiTier } from '@prisma/client';
 import { prisma } from '../config/prisma';
 import type { InlineAttachment } from '../utils/code-extraction';
-import { markFreeTierAvailable, markFreeTierExhausted, routeFreeTier } from './gemini-quota';
+import { countFreeRequest, markFreeTierAvailable, markFreeTierExhausted, routeFreeTier } from './gemini-quota';
 import { getAiSettings } from './settings.service';
 
 // Each billing tier needs its own key, since billing belongs to the key's Google Cloud project.
@@ -146,6 +146,8 @@ async function requestGemini(
     );
   } catch (err: any) {
     if (err?.name === 'TimeoutError' || err?.name === 'AbortError') {
+      // Google goes on working on a request we stopped waiting for, and counts it.
+      if (tier === 'FREE') await countFreeRequest();
       throw new GeminiError(
         `Gemini API timed out after ${REQUEST_TIMEOUT_MS}ms (${usageType}, model ${GEMINI_MODEL}, ${tier} key)`,
         'timeout',
@@ -156,6 +158,9 @@ async function requestGemini(
     // not trust (an SSL-inspecting network whose root CA is not installed).
     throw new GeminiError(`Cannot reach the Gemini API after ${elapsed()}: ${describeError(err)}`, 'unavailable', true);
   }
+  // Every request Google answered counts toward the free daily quota, failed or
+  // not, except the ones it turned away for a spent limit.
+  if (tier === 'FREE' && response.status !== 429) await countFreeRequest();
 
   if (!response.ok) {
     const text = await response.text();

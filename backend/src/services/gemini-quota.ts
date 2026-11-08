@@ -135,6 +135,28 @@ export async function markFreeTierAvailable(): Promise<void> {
   await withRedis('clear the free-tier state', 0, () => sharedConnection.del(EXHAUSTED_KEY, RECHECK_KEY));
 }
 
+// Requests sent to the free key in one quota day, counted whether or not they
+// came back with an answer: Google counts a request it timed out or failed on
+// as well, and the queue retries those, so the logged answers alone undercount.
+const FREE_REQUESTS_PREFIX = 'gemini:free-requests:';
+const FREE_REQUESTS_TTL_SECONDS = 2 * 24 * 60 * 60;
+
+const freeRequestsKey = (now = new Date()) => `${FREE_REQUESTS_PREFIX}${freeQuotaDayStart(now).toISOString()}`;
+
+/** Counts one request that reached the free key (one Google turned away with a 429 is not counted). */
+export async function countFreeRequest(): Promise<void> {
+  const key = freeRequestsKey();
+  await withRedis('count a free request', undefined, async () => {
+    await sharedConnection.multi().incr(key).expire(key, FREE_REQUESTS_TTL_SECONDS).exec();
+  });
+}
+
+/** Requests sent to the free key since the quota last reset, answered or not; null when Redis can't say. */
+export async function freeRequestsSentToday(): Promise<number | null> {
+  const value = await withRedis('read the free request count', null, () => sharedConnection.get(freeRequestsKey()));
+  return value === null ? null : Number(value) || 0;
+}
+
 /** The free tier's daily request limit as Google last reported it, if ever. */
 export async function learnedFreeDailyLimit(): Promise<number | null> {
   const value = Number(await withRedis('read the daily limit', null, () => sharedConnection.get(DAILY_LIMIT_KEY)));

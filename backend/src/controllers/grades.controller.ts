@@ -1,9 +1,13 @@
 ﻿import { Request, Response } from 'express';
 import * as gradesService from '../services/grades.service';
+import * as gradesSummary from '../services/grades-summary.service';
 import * as settingsService from '../services/settings.service';
 import * as gradesImportService from '../services/grades-import.service';
 import { sendError } from '../utils/http';
+import { AppError } from '../utils/errors';
 import { dayRangeQuery } from '../utils/date-range';
+import { contentDisposition } from '../utils/mime';
+import { assignmentLabel, dayRangeLabel, downloadFileName } from '../utils/download-name';
 
 /** The report filters from the query string — the same for the table and its export. */
 function reportFilters(req: Request): gradesService.ReportFilters {
@@ -31,7 +35,8 @@ export async function downloadGradesTemplate(req: Request, res: Response) {
   try {
     const buffer = await gradesImportService.buildGradesTemplate(req.params.id as string);
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    res.setHeader('Content-Disposition', 'attachment; filename=assignment-grades.xlsx');
+    const name = downloadFileName(['ציונים', await assignmentLabel(req.params.id as string)], 'xlsx');
+    res.setHeader('Content-Disposition', contentDisposition(name, 'attachment'));
     res.send(buffer);
   } catch (err: any) {
     sendError(res, err);
@@ -77,9 +82,29 @@ export async function getReport(req: Request, res: Response) {
 
 export async function exportReport(req: Request, res: Response) {
   try {
-    const buffer = await gradesService.exportReport(reportFilters(req));
+    const filters = reportFilters(req);
+    const buffer = await gradesService.exportReport(filters);
+    const name = downloadFileName(['פירוט הגשות', await gradesSummary.reportScopeLabel(filters), dayRangeLabel(filters)], 'xlsx');
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    res.setHeader('Content-Disposition', 'attachment; filename=grades.xlsx');
+    res.setHeader('Content-Disposition', contentDisposition(name, 'attachment'));
+    res.send(buffer);
+  } catch (err: any) {
+    sendError(res, err);
+  }
+}
+
+/** A course's grades as a summary table: a row per student, a column per assignment. */
+export async function exportCourseSummary(req: Request, res: Response) {
+  try {
+    const filters = reportFilters(req);
+    if (!filters.courseId) {
+      sendError(res, new AppError('courseId is required', 'יש לבחור קורס לדוח המסכם', 400));
+      return;
+    }
+    const { buffer, label } = await gradesSummary.exportCourseSummary(filters.courseId, filters);
+    const name = downloadFileName(['ציונים', label, dayRangeLabel(filters)], 'xlsx');
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', contentDisposition(name, 'attachment'));
     res.send(buffer);
   } catch (err: any) {
     sendError(res, err);

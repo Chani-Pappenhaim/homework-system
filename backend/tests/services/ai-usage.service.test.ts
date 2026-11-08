@@ -8,6 +8,7 @@ vi.mock('../../src/infrastructure/redis/connection', () => ({ sharedConnection: 
 vi.mock('../../src/services/gemini-quota', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/services/gemini-quota')>()),
   freeTierExhaustedUntil: vi.fn(),
+  freeRequestsSentToday: vi.fn(),
   learnedFreeDailyLimit: vi.fn(),
 }));
 
@@ -22,6 +23,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   q.freeTierExhaustedUntil.mockResolvedValue(null);
   q.learnedFreeDailyLimit.mockResolvedValue(null);
+  q.freeRequestsSentToday.mockResolvedValue(null);
 });
 
 describe('ai-usage.service.getSummary', () => {
@@ -132,5 +134,31 @@ describe('ai-usage.service.getSummary - free-tier quota', () => {
 
   it('leaves the daily limit unknown until either source has it', async () => {
     expect((await getSummary()).quota.freeDailyLimit).toBeNull();
+  });
+});
+
+describe('ai-usage.service.getSummary - free requests as Google counts them', () => {
+  it('counts the requests sent to the free key, answered or not, and how many were answered', async () => {
+    const now = new Date();
+    p.aiUsageLog.findMany.mockResolvedValue([
+      { type: 'homework_review', tier: 'FREE', tokensInput: 1, tokensOutput: 1, costUsd: 0, createdAt: now },
+      { type: 'homework_review', tier: 'FREE', tokensInput: 1, tokensOutput: 1, costUsd: 0, createdAt: now },
+    ]);
+    q.freeRequestsSentToday.mockResolvedValue(5);
+    const s = await getSummary();
+    expect(s.quota.freeRequestsToday).toBe(5);
+    expect(s.quota.freeAnsweredToday).toBe(2);
+  });
+
+  it('falls back to the logged answers when the counter is missing or behind', async () => {
+    const now = new Date();
+    p.aiUsageLog.findMany.mockResolvedValue([
+      { type: 'homework_review', tier: 'FREE', tokensInput: 1, tokensOutput: 1, costUsd: 0, createdAt: now },
+      { type: 'quiz_generation', tier: 'FREE', tokensInput: 1, tokensOutput: 1, costUsd: 0, createdAt: now },
+    ]);
+    q.freeRequestsSentToday.mockResolvedValue(null);
+    expect((await getSummary()).quota.freeRequestsToday).toBe(2);
+    q.freeRequestsSentToday.mockResolvedValue(1);
+    expect((await getSummary()).quota.freeRequestsToday).toBe(2);
   });
 });

@@ -2,6 +2,8 @@ import { Request, Response } from 'express';
 import * as attendanceService from '../services/attendance.service';
 import { sendError } from '../utils/http';
 import { dayRangeQuery } from '../utils/date-range';
+import { contentDisposition } from '../utils/mime';
+import { courseLabel, dayRangeLabel, downloadFileName } from '../utils/download-name';
 
 const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
@@ -32,7 +34,7 @@ export async function downloadTemplate(req: Request, res: Response) {
   try {
     const buffer = await attendanceService.buildAttendanceTemplate(param(req, 'id'));
     res.setHeader('Content-Type', XLSX_TYPE);
-    res.setHeader('Content-Disposition', 'attachment; filename=attendance-template.xlsx');
+    res.setHeader('Content-Disposition', contentDisposition(downloadFileName(['תבנית נוכחות', await courseLabel(param(req, 'id'))], 'xlsx'), 'attachment'));
     res.send(buffer);
   } catch (err: any) {
     sendError(res, err);
@@ -42,9 +44,11 @@ export async function downloadTemplate(req: Request, res: Response) {
 // ?from=YYYY-MM-DD&to=YYYY-MM-DD limits the export to the meetings in those days.
 export async function exportAttendance(req: Request, res: Response) {
   try {
-    const { buffer, courseName } = await attendanceService.buildAttendanceExport(param(req, 'id'), dayRangeQuery(req.query));
+    const range = dayRangeQuery(req.query);
+    const { buffer } = await attendanceService.buildAttendanceExport(param(req, 'id'), range);
+    const name = downloadFileName(['נוכחות', await courseLabel(param(req, 'id')), dayRangeLabel(range)], 'xlsx');
     res.setHeader('Content-Type', XLSX_TYPE);
-    res.setHeader('Content-Disposition', `attachment; filename="attendance.xlsx"; filename*=UTF-8''${encodeURIComponent(`נוכחות ${courseName}.xlsx`)}`);
+    res.setHeader('Content-Disposition', contentDisposition(name, 'attachment'));
     res.send(buffer);
   } catch (err: any) {
     sendError(res, err);

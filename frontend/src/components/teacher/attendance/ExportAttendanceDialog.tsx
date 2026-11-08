@@ -8,7 +8,7 @@ import { DateField } from '@/components/ui/date-field';
 import { useToast } from '@/components/ui/toast';
 import { getDownloadErrorMessage } from '@/lib/errors';
 import { dayRangeLabel, dayRangeParams } from '@/lib/date-range';
-import { downloadBlob } from '@/lib/utils';
+import { downloadBlob, fileNameFrom } from '@/lib/utils';
 
 interface Props {
   courseId: string;
@@ -28,7 +28,7 @@ export function ExportAttendanceDialog({ courseId, courseName, onClose }: Props)
     mutationFn: () => attendanceApi.exportFile(courseId, range),
     onSuccess: (res) => {
       const label = dayRangeLabel(range);
-      downloadBlob(res.data as Blob, `נוכחות ${courseName}${label ? ` ${label}` : ''}.xlsx`);
+      downloadBlob(res.data as Blob, fileNameFrom(res, `נוכחות ${courseName}${label ? ` ${label}` : ''}.xlsx`));
       onClose();
     },
     onError: async (e) => toast.error(await getDownloadErrorMessage(e, 'ייצוא הנוכחות נכשל')),

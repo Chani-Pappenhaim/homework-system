@@ -85,4 +85,8 @@ export const gradesApi = {
 
   exportReport: (filters?: ReportFilters) =>
     api.get('/grades/report/export', { params: filters, responseType: 'blob' }),
+
+  /** One course as a summary table: a row per student, a column per assignment, a sheet per score. */
+  exportCourseSummary: (filters: ReportFilters & { courseId: string }) =>
+    api.get('/grades/report/summary', { params: filters, responseType: 'blob' }),
 };

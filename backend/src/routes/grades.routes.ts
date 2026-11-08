@@ -11,6 +11,7 @@ router.put('/late-penalty', requireRole('ADMIN'), gradesController.updateLatePol
 router.post('/:id/grade', requireRole('ADMIN'), gradesController.gradeSubmission);
 router.get('/report', requireRole('ADMIN'), gradesController.getReport);
 router.get('/report/export', requireRole('ADMIN'), gradesController.exportReport);
+router.get('/report/summary', requireRole('ADMIN'), gradesController.exportCourseSummary);
 router.get('/pending', requireRole('ADMIN'), gradesController.getPending);
 
 export default router;
