@@ -30,7 +30,10 @@ export interface GeminiQuotaStatus {
   freeKeyConfigured: boolean;
   paidKeyConfigured: boolean;
   paidFallback: AiPaidFallback;
+  /** Requests sent to the free key today, as Google counts them: answered or not. */
   freeRequestsToday: number;
+  /** Of them, the ones that came back with an answer. */
+  freeAnsweredToday?: number;
   /** null until known (set in the server env, or reported by Google). */
   freeDailyLimit: number | null;
   /** ISO time of the next daily reset. */

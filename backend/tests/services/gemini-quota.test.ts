@@ -1,8 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const tx = vi.hoisted(() => {
-  const chain: any = { set: vi.fn(), exec: vi.fn() };
+  const chain: any = { set: vi.fn(), incr: vi.fn(), expire: vi.fn(), exec: vi.fn() };
   chain.set.mockReturnValue(chain);
+  chain.incr.mockReturnValue(chain);
+  chain.expire.mockReturnValue(chain);
   return chain;
 });
 
@@ -19,6 +21,8 @@ import {
   markFreeTierExhausted,
   markFreeTierAvailable,
   learnedFreeDailyLimit,
+  countFreeRequest,
+  freeRequestsSentToday,
 } from '../../src/services/gemini-quota';
 
 const redis = sharedConnection as any;
@@ -167,5 +171,47 @@ describe('gemini-quota - free-tier state in Redis', () => {
   ])('learnedFreeDailyLimit reads %j as %j', async (stored, expected) => {
     redis.get.mockResolvedValue(stored);
     expect(await learnedFreeDailyLimit()).toBe(expected);
+  });
+});
+
+describe('gemini-quota - free requests sent today', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    tx.incr.mockReturnValue(tx);
+    tx.expire.mockReturnValue(tx);
+    tx.exec.mockResolvedValue([]);
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-10-14T12:00:00Z'));
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('counts under a key of the current quota day, which expires on its own', async () => {
+    await countFreeRequest();
+    expect(tx.incr).toHaveBeenCalledWith('gemini:free-requests:2026-10-14T07:00:00.000Z');
+    expect(tx.expire).toHaveBeenCalledWith('gemini:free-requests:2026-10-14T07:00:00.000Z', 2 * 24 * 60 * 60);
+  });
+
+  it('starts a new count after midnight Pacific', async () => {
+    vi.setSystemTime(new Date('2026-10-15T08:00:00Z'));
+    await countFreeRequest();
+    expect(tx.incr).toHaveBeenCalledWith('gemini:free-requests:2026-10-15T07:00:00.000Z');
+  });
+
+  it('reads today\'s count, null when there is none yet or Redis cannot say', async () => {
+    redis.get.mockResolvedValueOnce('7');
+    expect(await freeRequestsSentToday()).toBe(7);
+    redis.get.mockResolvedValueOnce(null);
+    expect(await freeRequestsSentToday()).toBeNull();
+    redis.get.mockRejectedValueOnce(new Error('down'));
+    expect(await freeRequestsSentToday()).toBeNull();
+  });
+
+  it('never fails the AI call when Redis is down', async () => {
+    tx.exec.mockRejectedValueOnce(new Error('down'));
+    await expect(countFreeRequest()).resolves.toBeUndefined();
   });
 });
