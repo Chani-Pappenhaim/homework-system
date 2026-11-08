@@ -56,6 +56,26 @@ export function toExternalUrl(url: string | null | undefined): string {
   return `https://${trimmed.replace(/^\/+/, '')}`;
 }
 
+/**
+ * The file name the server gave a download (its Content-Disposition, which
+ * names the course and the group), or `fallback` when it gave none.
+ */
+export function fileNameFrom(res: { headers?: unknown }, fallback: string): string {
+  const headers = res.headers as { get?: (name: string) => unknown; [key: string]: unknown } | undefined;
+  const raw = headers?.['content-disposition'] ?? headers?.get?.('content-disposition');
+  if (typeof raw !== 'string') return fallback;
+  const encoded = raw.match(/filename\*\s*=\s*UTF-8''([^;]+)/i)?.[1];
+  if (encoded) {
+    try {
+      return decodeURIComponent(encoded.trim());
+    } catch {
+      /* malformed - try the plain name */
+    }
+  }
+  const plain = raw.match(/filename\s*=\s*"?([^";]+)"?/i)?.[1]?.trim();
+  return plain || fallback;
+}
+
 export function downloadBlob(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');

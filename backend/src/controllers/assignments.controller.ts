@@ -1,6 +1,8 @@
 ﻿import { Request, Response } from 'express';
 import * as assignmentsService from '../services/assignments.service';
 import { sendError } from '../utils/http';
+import { contentDisposition } from '../utils/mime';
+import { courseLabel, downloadFileName } from '../utils/download-name';
 
 export async function getAssignments(req: Request, res: Response) {
   try {
@@ -44,7 +46,8 @@ export async function downloadImportTemplate(req: Request, res: Response) {
   try {
     const buffer = await assignmentsService.buildAssignmentsTemplate(req.params.id as string);
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    res.setHeader('Content-Disposition', 'attachment; filename=assignments-template.xlsx');
+    const name = downloadFileName(['תבנית מטלות', await courseLabel(req.params.id as string)], 'xlsx');
+    res.setHeader('Content-Disposition', contentDisposition(name, 'attachment'));
     res.send(buffer);
   } catch (err: any) {
     sendError(res, err);

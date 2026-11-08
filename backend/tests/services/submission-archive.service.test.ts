@@ -172,3 +172,14 @@ describe('writeArchive', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
+
+describe('planAssignmentArchive - file name', () => {
+  it('names the archive after the assignment, its course and its group', async () => {
+    p.assignment.findUnique.mockResolvedValue({
+      title: 'תרגיל 1',
+      lesson: { course: { name: 'ריאקט', group: { name: 'קבוצה א', seminar: 'סמינר', year: 'תשפ״ז' } } },
+      submissions: [submission('רחל כהן', 'פתרון.pdf')],
+    });
+    expect((await planAssignmentArchive('asg')).fileName).toBe('תרגיל 1 ריאקט סמינר קבוצה א תשפ״ז.zip');
+  });
+});

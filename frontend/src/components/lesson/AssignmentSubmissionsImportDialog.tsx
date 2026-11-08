@@ -6,7 +6,7 @@ import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '@/
 import { Button } from '@/components/ui/button';
 import { FileUpload } from '@/components/ui/file-upload';
 import { getApiErrorMessage } from '@/lib/errors';
-import { downloadBlob } from '@/lib/utils';
+import { downloadBlob, fileNameFrom } from '@/lib/utils';
 
 /**
  * Brings in one assignment's submissions that the students handed in another
@@ -24,7 +24,7 @@ export function AssignmentSubmissionsImportDialog({ assignmentId, open, onOpenCh
 
   const template = useMutation({
     mutationFn: () => submissionsApi.downloadAssignmentImportTemplate(assignmentId),
-    onSuccess: (res) => downloadBlob(res.data as Blob, 'assignment-submissions.xlsx'),
+    onSuccess: (res) => downloadBlob(res.data as Blob, fileNameFrom(res, 'assignment-submissions.xlsx')),
     onError: (e) => setError(getApiErrorMessage(e, 'הורדת הקובץ נכשלה, נסי שוב')),
   });
 

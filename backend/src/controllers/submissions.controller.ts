@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import * as submissionsService from '../services/submissions.service';
 import * as archiveService from '../services/submission-archive.service';
 import { contentDisposition } from '../utils/mime';
+import { assignmentLabel, downloadFileName } from '../utils/download-name';
 import { sendError } from '../utils/http';
 import { fixMulterFilename } from '../utils/storage';
 
@@ -122,7 +123,8 @@ export async function downloadAssignmentImportTemplate(req: Request, res: Respon
   try {
     const buffer = await submissionsService.buildAssignmentSubmissionsTemplate(req.params.id as string);
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    res.setHeader('Content-Disposition', 'attachment; filename=assignment-submissions.xlsx');
+    const name = downloadFileName(['הגשות', await assignmentLabel(req.params.id as string)], 'xlsx');
+    res.setHeader('Content-Disposition', contentDisposition(name, 'attachment'));
     res.send(buffer);
   } catch (err: any) {
     sendError(res, err);

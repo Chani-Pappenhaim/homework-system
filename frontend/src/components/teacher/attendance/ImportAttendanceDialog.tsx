@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { FileUpload } from '@/components/ui/file-upload';
 import { useToast } from '@/components/ui/toast';
 import { getApiErrorMessage } from '@/lib/errors';
-import { downloadBlob } from '@/lib/utils';
+import { downloadBlob, fileNameFrom } from '@/lib/utils';
 
 /** The template's columns, in the same order and wording as the file itself. */
 const COLUMNS: { name: string; required: boolean; hint: string }[] = [
@@ -28,7 +28,7 @@ export function ImportAttendanceDialog({ courseId, onClose }: { courseId: string
 
   const template = useMutation({
     mutationFn: () => attendanceApi.downloadTemplate(courseId),
-    onSuccess: (res) => downloadBlob(res.data as Blob, 'attendance-template.xlsx'),
+    onSuccess: (res) => downloadBlob(res.data as Blob, fileNameFrom(res, 'attendance-template.xlsx')),
     onError: (e) => toast.error(getApiErrorMessage(e, 'הורדת התבנית נכשלה')),
   });
 

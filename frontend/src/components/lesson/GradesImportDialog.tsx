@@ -6,7 +6,7 @@ import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '@/
 import { Button } from '@/components/ui/button';
 import { FileUpload } from '@/components/ui/file-upload';
 import { getApiErrorMessage, getDownloadErrorMessage } from '@/lib/errors';
-import { downloadBlob } from '@/lib/utils';
+import { downloadBlob, fileNameFrom } from '@/lib/utils';
 
 /** What a planned row changes, as short text for the preview. */
 function describeChange(row: PlannedGrade): string {
@@ -35,7 +35,7 @@ export function GradesImportDialog({ assignmentId, open, onOpenChange }: {
 
   const template = useMutation({
     mutationFn: () => gradesApi.downloadImportTemplate(assignmentId),
-    onSuccess: (res) => downloadBlob(res.data as Blob, 'assignment-grades.xlsx'),
+    onSuccess: (res) => downloadBlob(res.data as Blob, fileNameFrom(res, 'assignment-grades.xlsx')),
     onError: async (e) => setError(await getDownloadErrorMessage(e, 'הורדת הקובץ נכשלה, נסי שוב')),
   });
 
