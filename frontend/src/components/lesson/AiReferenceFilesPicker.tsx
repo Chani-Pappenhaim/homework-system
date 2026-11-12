@@ -1,4 +1,5 @@
 import { FileText } from 'lucide-react';
+import { AI_READABLE_SUMMARY, isAiReadableFile } from '@/lib/ai-readable-files';
 import type { LessonFile } from '@/types';
 
 /** Picks which of the lesson's files the AI review of an assignment relies on. */
@@ -7,7 +8,9 @@ export function AiReferenceFilesPicker({ files, value, onChange }: {
   value: string[];
   onChange: (ids: string[]) => void;
 }) {
-  if (files.length === 0) return null;
+  // Only files the AI can read are offered, so nothing ticked here is silently skipped.
+  const readable = files.filter((file) => isAiReadableFile(file.name));
+  if (readable.length === 0) return null;
 
   function toggle(id: string, checked: boolean) {
     onChange(checked ? [...value, id] : value.filter((v) => v !== id));
@@ -20,7 +23,7 @@ export function AiReferenceFilesPicker({ files, value, onChange }: {
         ה-AI יקרא רק את הקבצים שסימנת ויבדוק את העבודות לאורם. בלי סימון - הוא לא קורא אף קובץ מהשיעור.
       </p>
       <ul className="flex flex-col gap-1">
-        {files.map((file) => (
+        {readable.map((file) => (
           <li key={file.id}>
             <label className="flex cursor-pointer items-center gap-2 text-sm">
               <input
@@ -36,7 +39,9 @@ export function AiReferenceFilesPicker({ files, value, onChange }: {
           </li>
         ))}
       </ul>
-      <p className="text-xs text-ink-soft">קובץ שה-AI לא יכול לקרוא (למשל ZIP או וידאו) ידולג.</p>
+      <p className="text-xs text-ink-soft">
+        ה-AI קורא: {AI_READABLE_SUMMARY}. קבצים מסוגים אחרים (למשל ZIP או וידאו) לא מוצגים ברשימה.
+      </p>
     </fieldset>
   );
 }
