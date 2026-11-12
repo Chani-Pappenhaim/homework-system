@@ -7,11 +7,10 @@ import { useBootstrapAuth } from './hooks/useAuth';
 import { ToastProvider, useToast } from './components/ui/toast';
 import { createQueryClient } from './lib/queryClient';
 import { ServerWakingBanner } from './components/ui/server-waking-banner';
-import { loadSiteNames } from './lib/siteNames';
+import { siteNamesReady } from './lib/siteNames';
 import { startSessionSync, takeSessionNotice } from './lib/sessionSync';
 
 startSessionSync();
-void loadSiteNames();
 
 function Root() {
   useBootstrapAuth();
@@ -30,12 +29,15 @@ function Root() {
 
 const queryClient = createQueryClient();
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <ToastProvider>
-        <Root />
-      </ToastProvider>
-    </QueryClientProvider>
-  </React.StrictMode>
-);
+// The site's names are known before the first render, so the old name never flashes.
+void siteNamesReady().then(() => {
+  ReactDOM.createRoot(document.getElementById('root')!).render(
+    <React.StrictMode>
+      <QueryClientProvider client={queryClient}>
+        <ToastProvider>
+          <Root />
+        </ToastProvider>
+      </QueryClientProvider>
+    </React.StrictMode>
+  );
+});

@@ -17,6 +17,21 @@
     />
     <meta name="description" content="Teacher Feature - מערכת להגשת שיעורי בית ולניהול הכיתה של המורה עדי שלום." />
     <title>Teacher Feature · המורה עדי שלום</title>
+    <script>
+      // Runs before the first paint: puts the teacher's chosen site names (cached by
+      // the app on the last visit) in the tab title and description, so the default
+      // names above never flash. Only text is written, never markup.
+      (function () {
+        try {
+          var n = JSON.parse(localStorage.getItem('site-names') || 'null');
+          if (!n || typeof n.brandName !== 'string' || typeof n.teacherName !== 'string') return;
+          if (n.brandName.length > 60 || n.teacherName.length > 60) return;
+          document.title = n.brandName + ' · ' + n.teacherName;
+          var m = document.querySelector('meta[name="description"]');
+          if (m) m.setAttribute('content', n.brandName + ' - מערכת להגשת שיעורי בית ולניהול הכיתה של ' + n.teacherName + '.');
+        } catch (e) { /* storage unavailable: the default names stay */ }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
