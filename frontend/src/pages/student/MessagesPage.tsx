@@ -167,9 +167,9 @@ export default function StudentMessagesPage() {
                           <Users size={9} className="ml-1" /> {msg.groupName ?? 'קבוצה'}
                         </Badge>
                       )}
-                      {msg.lastEntry?.fromTeacher && <Badge variant="secondary" className="shrink-0">מהמורה</Badge>}
+                      {msg.lastEntry?.fromTeacher && <Badge variant="secondary" className="shrink-0" title="ההודעה האחרונה בשיחה היא מהמורה">מהמורה</Badge>}
                       {msg.assignmentId && (
-                        <Badge variant="warning" className="shrink-0"><Clock size={9} className="ml-1" /> בקשת הגשה</Badge>
+                        <Badge variant="warning" className="shrink-0" title="בקשה להגשה באיחור"><Clock size={9} className="ml-1" /> בקשת הגשה</Badge>
                       )}
                     </div>
                     <ThreadTitleLine msg={msg} />

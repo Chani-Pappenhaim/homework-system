@@ -373,7 +373,8 @@ export async function resetStudentPassword(groupId: string, studentId: string) {
   const hashed = await bcrypt.hash('12345678', 12);
   const user = await prisma.user.update({
     where: { id: studentId },
-    data: { password: hashed, mustChangePassword: true, tokenVersion: { increment: 1 } },
+    // A link she asked for earlier is cancelled too, so it can't override the teacher's reset.
+    data: { password: hashed, mustChangePassword: true, resetTokenHash: null, resetTokenExpiresAt: null, tokenVersion: { increment: 1 } },
   });
   try {
     await emailQueue.add('reset-password', { email: user.email, name: user.name });

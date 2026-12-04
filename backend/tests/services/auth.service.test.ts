@@ -6,9 +6,13 @@ vi.mock('../../src/config/prisma', () => ({
       findUnique: vi.fn(),
       findFirst: vi.fn(),
       update: vi.fn(),
+      updateMany: vi.fn(),
     },
   },
 }));
+
+const { emailAdd } = vi.hoisted(() => ({ emailAdd: vi.fn() }));
+vi.mock('../../src/infrastructure/queues/queues', () => ({ emailQueue: { add: emailAdd } }));
 
 vi.mock('bcryptjs', () => ({
   default: {
@@ -24,13 +28,17 @@ import {
   changePassword,
   getUserById,
   toUserDTO,
+  requestPasswordReset,
+  resetPasswordWithToken,
 } from '../../src/services/auth.service';
+import { hashToken } from '../../src/utils/token-hash';
 
 const p = prisma as any;
 const bc = bcrypt as any;
 
 beforeEach(() => {
   vi.clearAllMocks();
+  process.env.FRONTEND_URL = 'https://app.example.com';
 });
 
 describe('auth.service', () => {
@@ -146,6 +154,101 @@ describe('auth.service', () => {
         where: { id: 'u1' },
         data: { password: 'new-hash', mustChangePassword: false, tokenVersion: { increment: 1 } },
       });
+    });
+  });
+
+  describe('requestPasswordReset', () => {
+    const HOUR = 60 * 60 * 1000;
+
+    it('does nothing and does not fail for an unknown email', async () => {
+      p.user.findFirst.mockResolvedValue(null);
+      await expect(requestPasswordReset('nobody@x.com')).resolves.toBeUndefined();
+      expect(p.user.update).not.toHaveBeenCalled();
+      expect(emailAdd).not.toHaveBeenCalled();
+    });
+
+    it('stores only the hash of the token and mails the raw token', async () => {
+      p.user.findFirst.mockResolvedValue({ id: 'u1', email: 'a@x.com', name: 'A', resetTokenExpiresAt: null });
+      emailAdd.mockResolvedValue({});
+      await requestPasswordReset('a@x.com');
+      const stored = p.user.update.mock.calls[0][0].data;
+      const [, payload] = emailAdd.mock.calls[0];
+      const rawToken = new URLSearchParams(new URL(payload.resetUrl).hash.slice(1)).get('token')!;
+      expect(rawToken).toHaveLength(64);
+      expect(stored.resetTokenHash).toBe(hashToken(rawToken));
+      expect(stored.resetTokenHash).not.toBe(rawToken);
+    });
+
+    it('sends nothing while the previous link is still fresh', async () => {
+      p.user.findFirst.mockResolvedValue({
+        id: 'u1', email: 'a@x.com', name: 'A', resetTokenExpiresAt: new Date(Date.now() + HOUR - 30 * 1000),
+      });
+      await requestPasswordReset('a@x.com');
+      expect(p.user.update).not.toHaveBeenCalled();
+      expect(emailAdd).not.toHaveBeenCalled();
+    });
+
+    it('issues a new link once the previous one is older than the cooldown', async () => {
+      p.user.findFirst.mockResolvedValue({
+        id: 'u1', email: 'a@x.com', name: 'A', resetTokenExpiresAt: new Date(Date.now() + HOUR - 10 * 60 * 1000),
+      });
+      emailAdd.mockResolvedValue({});
+      await requestPasswordReset('a@x.com');
+      expect(emailAdd).toHaveBeenCalledWith('forgot-password-link', expect.objectContaining({ email: 'a@x.com' }));
+    });
+  });
+
+  describe('resetPasswordWithToken', () => {
+    const live = { id: 'u1', email: 'a@x.com', name: 'A', resetTokenExpiresAt: new Date(Date.now() + 60 * 1000) };
+
+    it('rejects an unknown token', async () => {
+      p.user.findFirst.mockResolvedValue(null);
+      await expect(resetPasswordWithToken('tok', 'newpassword')).rejects.toMatchObject({ status: 400 });
+      expect(p.user.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('rejects an expired token', async () => {
+      p.user.findFirst.mockResolvedValue({ ...live, resetTokenExpiresAt: new Date(Date.now() - 1000) });
+      await expect(resetPasswordWithToken('tok', 'newpassword')).rejects.toMatchObject({ status: 400 });
+      expect(p.user.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('rejects a too-short password without touching the database', async () => {
+      await expect(resetPasswordWithToken('tok', '123')).rejects.toMatchObject({ status: 400 });
+      expect(p.user.findFirst).not.toHaveBeenCalled();
+    });
+
+    it('sets the password, clears the link, ends old sessions and mails a confirmation', async () => {
+      p.user.findFirst.mockResolvedValue(live);
+      bc.hash.mockResolvedValue('new-hash');
+      p.user.updateMany.mockResolvedValue({ count: 1 });
+      emailAdd.mockResolvedValue({});
+      await resetPasswordWithToken('tok', 'newpassword');
+      expect(p.user.updateMany).toHaveBeenCalledWith({
+        where: { id: 'u1', resetTokenHash: hashToken('tok') },
+        data: {
+          password: 'new-hash', mustChangePassword: false, resetTokenHash: null, resetTokenExpiresAt: null, tokenVersion: { increment: 1 },
+        },
+      });
+      expect(emailAdd).toHaveBeenCalledWith('password-changed', { email: 'a@x.com', name: 'A' });
+    });
+
+    it('fails when another request used the same link first', async () => {
+      p.user.findFirst.mockResolvedValue(live);
+      bc.hash.mockResolvedValue('new-hash');
+      p.user.updateMany.mockResolvedValue({ count: 0 });
+      await expect(resetPasswordWithToken('tok', 'newpassword')).rejects.toMatchObject({ status: 400 });
+      expect(emailAdd).not.toHaveBeenCalled();
+    });
+
+    it('still succeeds when the confirmation email cannot be queued', async () => {
+      p.user.findFirst.mockResolvedValue(live);
+      bc.hash.mockResolvedValue('new-hash');
+      p.user.updateMany.mockResolvedValue({ count: 1 });
+      emailAdd.mockRejectedValue(new Error('redis down'));
+      const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+      await expect(resetPasswordWithToken('tok', 'newpassword')).resolves.toBeUndefined();
+      err.mockRestore();
     });
   });
 

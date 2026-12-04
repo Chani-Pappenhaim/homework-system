@@ -6,15 +6,16 @@ export const DEFAULT_SITE_NAMES: SiteNames = { brandName: 'Teacher Feature', tea
 
 const STORAGE_KEY = 'site-names';
 
-function readCached(): SiteNames {
+function readCached(): SiteNames | null {
   try {
     const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null');
     if (raw && typeof raw.brandName === 'string' && typeof raw.teacherName === 'string') return raw;
   } catch { /* storage unavailable or corrupt: use the defaults */ }
-  return DEFAULT_SITE_NAMES;
+  return null;
 }
 
-let current: SiteNames = readCached();
+const cached = readCached();
+let current: SiteNames = cached ?? DEFAULT_SITE_NAMES;
 const listeners = new Set<() => void>();
 
 /** Replaces the site's names for every component showing them, and remembers them for the next visit. */
@@ -30,6 +31,17 @@ export async function loadSiteNames() {
   try {
     setSiteNames((await siteApi.get()).data.data);
   } catch { /* offline or server waking: the cached names stay */ }
+}
+
+/**
+ * Resolves once the names are safe to show without a later swap: at once when
+ * a previous visit cached them (they refresh in the background), otherwise
+ * after the server answers, or after `maxWaitMs` so a slow server cannot block the app.
+ */
+export async function siteNamesReady(maxWaitMs = 1500): Promise<void> {
+  const loading = loadSiteNames();
+  if (cached) return;
+  await Promise.race([loading, new Promise<void>((resolve) => setTimeout(resolve, maxWaitMs))]);
 }
 
 export function getSiteNames(): SiteNames {

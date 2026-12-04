@@ -238,9 +238,9 @@ export default function TeacherMessagesPage() {
                         {msg.participantCount} תלמידות · {AUDIENCE_BADGE[msg.audience as GroupAudience]}
                       </Badge>
                     )}
-                    {msg.lastEntry?.fromTeacher && <Badge variant="secondary" className="shrink-0">שלחת</Badge>}
+                    {msg.lastEntry?.fromTeacher && <Badge variant="secondary" className="shrink-0" title="ההודעה האחרונה בשיחה נשלחה על ידך ועדיין לא נענתה">שלחת</Badge>}
                     {msg.assignmentId && (
-                      <Badge variant="warning" className="shrink-0"><Clock size={9} className="ml-1" /> בקשת הגשה</Badge>
+                      <Badge variant="warning" className="shrink-0" title="תלמידה ביקשה להגיש שיעורי בית באיחור"><Clock size={9} className="ml-1" /> בקשת הגשה</Badge>
                     )}
                   </div>
                   <ThreadTitleLine msg={msg} />

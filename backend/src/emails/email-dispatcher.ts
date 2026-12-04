@@ -4,6 +4,7 @@ import type { EmailJobData, EmailJobMap, EmailJobName } from './email.types';
 import {
   resetPasswordHtml,
   forgotPasswordLinkHtml,
+  passwordChangedHtml,
   verifyEmailHtml,
   storageAlertHtml,
   studentMessageHtml,
@@ -45,6 +46,12 @@ export async function handleEmailJob(name: EmailJobName, data: EmailJobData): Pr
     case 'forgot-password-link': {
       const d = data as EmailJobMap['forgot-password-link'];
       await sendMail({ to: d.email, subject: 'איפוס סיסמא', html: forgotPasswordLinkHtml(d) });
+      return;
+    }
+
+    case 'password-changed': {
+      const d = data as EmailJobMap['password-changed'];
+      await sendMail({ to: d.email, subject: 'הסיסמא שלך שונתה', html: passwordChangedHtml(d) });
       return;
     }
 

@@ -94,6 +94,9 @@ export async function changePassword(userId: string, currentPassword: string, ne
 }
 
 const RESET_TOKEN_TTL_MS = 60 * 60 * 1000; // 1 hour
+// While the last link is younger than this, a new request sends nothing: it stops
+// anyone from filling a student's inbox, and her earlier link keeps working.
+const RESET_REQUEST_COOLDOWN_MS = 2 * 60 * 1000;
 
 /**
  * Always resolves successfully regardless of whether the email exists, so
@@ -103,13 +106,19 @@ export async function requestPasswordReset(email: string): Promise<void> {
   const user = await findUserByEmail(email);
   if (!user) return;
 
+  // The link's issue time is its expiry minus its lifetime, so no extra column is needed.
+  if (user.resetTokenExpiresAt) {
+    const issuedAt = user.resetTokenExpiresAt.getTime() - RESET_TOKEN_TTL_MS;
+    if (Date.now() - issuedAt < RESET_REQUEST_COOLDOWN_MS) return;
+  }
+
   const rawToken = crypto.randomBytes(32).toString('hex');
   await prisma.user.update({
     where: { id: user.id },
     data: { resetTokenHash: hashToken(rawToken), resetTokenExpiresAt: new Date(Date.now() + RESET_TOKEN_TTL_MS) },
   });
 
-  const resetUrl = `${process.env.FRONTEND_URL}/reset-password?token=${rawToken}`;
+  const resetUrl = `${process.env.FRONTEND_URL}/reset-password#token=${rawToken}`; // after '#': never sent to a server, a log or a Referer header
   try {
     await emailQueue.add('forgot-password-link', { email: user.email, name: user.name, resetUrl });
   } catch (err) {
@@ -145,14 +154,24 @@ export async function resetPasswordWithToken(token: string, newPassword: string)
   }
   if (newPassword.length < 6) throw new AppError('Password too short (min 6 chars)', 'הסיסמה החדשה קצרה מדי (מינימום 6 תווים)', 400);
 
-  const user = await prisma.user.findFirst({ where: { resetTokenHash: hashToken(token) } });
+  const tokenHash = hashToken(token);
+  const user = await prisma.user.findFirst({ where: { resetTokenHash: tokenHash } });
   if (!user || !user.resetTokenExpiresAt || user.resetTokenExpiresAt < new Date()) {
     throw new AppError('Reset link invalid or expired', 'הקישור אינו תקין או שפג תוקפו', 400);
   }
 
   const hashed = await bcrypt.hash(newPassword, 12);
-  await prisma.user.update({
-    where: { id: user.id },
+  // Conditional on the link still being stored, so two requests carrying the same
+  // link can't both succeed: only the one that clears it counts.
+  const { count } = await prisma.user.updateMany({
+    where: { id: user.id, resetTokenHash: tokenHash },
     data: { password: hashed, mustChangePassword: false, resetTokenHash: null, resetTokenExpiresAt: null, tokenVersion: { increment: 1 } },
   });
+  if (count !== 1) throw new AppError('Reset link invalid or expired', 'הקישור אינו תקין או שפג תוקפו', 400);
+
+  try {
+    await emailQueue.add('password-changed', { email: user.email, name: user.name });
+  } catch (err) {
+    console.error('[auth] Failed to enqueue password-changed email:', err);
+  }
 }
