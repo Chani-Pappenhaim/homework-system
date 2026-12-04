@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { authApi } from '@/api/auth.api';
 import { Button } from '@/components/ui/button';
@@ -14,13 +14,22 @@ export default function ForgotPasswordPage() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  // Seconds until she may ask again; matches the server's wait between requests.
+  const [wait, setWait] = useState(0);
+  useEffect(() => {
+    if (wait <= 0) return;
+    const timer = setTimeout(() => setWait((s) => s - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [wait]);
+
+  async function handleSubmit(e?: React.FormEvent) {
+    e?.preventDefault();
     setError('');
     setLoading(true);
     try {
       await authApi.forgotPassword(email);
       setSent(true);
+      setWait(125);
     } catch (err: any) {
       setError(getApiErrorMessage(err, 'שגיאה בשליחת הבקשה'));
     } finally {
@@ -43,7 +52,11 @@ export default function ForgotPasswordPage() {
               <p className="text-sm text-ink/70">
                 אם כתובת המייל הזו רשומה במערכת, נשלח אליה קישור לאיפוס סיסמא. בדקי גם בתיקיית הספאם.
               </p>
-              <Link to="/login" className="text-sm font-semibold text-clay hover:underline">
+              {error && <p className="text-sm text-coral">{error}</p>}
+              <Button type="button" variant="outline" loading={loading} disabled={wait > 0} onClick={() => handleSubmit()} className="w-full">
+                {wait > 0 ? `לא הגיע? אפשר לשלוח שוב בעוד ${wait} שניות` : 'לא הגיע? שליחה חוזרת'}
+              </Button>
+              <Link to="/login" className="block text-sm font-semibold text-clay hover:underline">
                 חזרה לכניסה
               </Link>
             </div>
