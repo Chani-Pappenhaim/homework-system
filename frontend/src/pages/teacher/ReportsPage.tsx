@@ -152,8 +152,8 @@ export default function ReportsPage() {
 
       <SubmissionsImportDialog open={importOpen} onOpenChange={setImportOpen} />
 
-      {/* Filters */}
-      <Card>
+      {/* Filters stay under the top bar while the table scrolls. */}
+      <Card className="sticky top-16 z-20">
         <div className="px-5 py-4 flex gap-3 flex-wrap">
           <select
             value={groupId}

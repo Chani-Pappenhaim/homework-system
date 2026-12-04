@@ -122,7 +122,8 @@ export default function StudentsPage() {
     <div className="space-y-5" dir="rtl">
       <PageHeader title="תלמידות" meta={`תלמידות · ${students.length}`} />
 
-      <Card>
+      {/* Stays under the top bar while the list scrolls, so the filters are always at hand. */}
+      <Card className="sticky top-16 z-20">
         <div className="flex flex-wrap items-center gap-3 px-5 py-4">
           <label className="flex min-w-[220px] flex-1 items-center gap-2 rounded-input border border-rule bg-sheet px-3 py-2 shadow-soft focus-within:border-clay">
             <Search size={15} className="text-ink-soft" />
