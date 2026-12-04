@@ -19,6 +19,8 @@ import type { ReportRow } from '@/types';
 
 // How often the dashboard refreshes the count of students online.
 const ONLINE_REFRESH_MS = 60_000;
+// Review-queue rows added by each click on "show more".
+const QUEUE_PAGE_SIZE = 8;
 
 function relTime(iso?: string): string {
   if (!iso) return '-';
@@ -47,7 +49,8 @@ export default function TeacherHomePage() {
   const user = useAuthStore((s) => s.user);
   const [search] = useQueryParam('q');
   const navigate = useNavigate();
-  const [showAll, setShowAll] = useState(false);
+  // How many review-queue rows are shown; each click on "show more" adds another page.
+  const [shownCount, setShownCount] = useState(QUEUE_PAGE_SIZE);
 
   const { data: groupsData } = useQuery({ queryKey: ['groups'], queryFn: () => groupsApi.list() });
   const { data: coursesData } = useQuery({ queryKey: ['courses'], queryFn: () => coursesApi.list() });
@@ -85,7 +88,7 @@ export default function TeacherHomePage() {
   const queue = report.filter((r) => (r.awaitingReview ?? (r.contentScore == null && !r.feedback)) && matches(r));
   const graded = report.filter((r) => r.contentScore != null);
   const latestFeedback = report.find((r) => r.feedback);
-  const visible = showAll ? queue : queue.slice(0, 8);
+  const visible = queue.slice(0, shownCount);
   const avg = graded.length
     ? (graded.reduce((s, r) => s + (r.contentScore ?? 0), 0) / graded.length).toFixed(1)
     : '-';
@@ -209,12 +212,21 @@ export default function TeacherHomePage() {
             )}
           </div>
 
-          {queue.length > 8 && (
+          {queue.length > QUEUE_PAGE_SIZE && (
             <div className="flex items-center justify-between px-4 py-2.5">
               <span className="label">{visible.length}/{queue.length}</span>
-              <button onClick={() => setShowAll((v) => !v)} className="text-sm font-semibold text-clay hover:underline">
-                {showAll ? 'הצג פחות' : 'טעני הבא'}
-              </button>
+              <div className="flex items-center gap-4">
+                {shownCount > QUEUE_PAGE_SIZE && (
+                  <button onClick={() => setShownCount(QUEUE_PAGE_SIZE)} className="text-sm font-semibold text-ink-soft hover:underline">
+                    הצג פחות
+                  </button>
+                )}
+                {shownCount < queue.length && (
+                  <button onClick={() => setShownCount((n) => n + QUEUE_PAGE_SIZE)} className="text-sm font-semibold text-clay hover:underline">
+                    הצג עוד
+                  </button>
+                )}
+              </div>
             </div>
           )}
         </section>
