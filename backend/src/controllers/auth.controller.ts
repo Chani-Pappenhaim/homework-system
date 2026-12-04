@@ -109,14 +109,14 @@ export async function logoutOtherDevices(req: Request, res: Response): Promise<v
 }
 
 export async function forgotPassword(req: Request, res: Response): Promise<void> {
+  // Answered before the work is done, so the response time can't reveal whether
+  // the email exists (a registered one costs a database write and a queue job).
+  res.json({ success: true, data: null });
   try {
     await authService.requestPasswordReset(req.body?.email);
   } catch (err) {
     console.error('forgotPassword error:', err);
   }
-  // Same response whether or not the email exists — otherwise this endpoint
-  // becomes a way to check which emails are registered.
-  res.json({ success: true, data: null });
 }
 
 export async function resetPasswordWithToken(req: Request, res: Response): Promise<void> {

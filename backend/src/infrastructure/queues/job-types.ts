@@ -15,6 +15,7 @@ export interface DeadlineReportRow {
 export interface EmailJobMap {
   'reset-password': { email: string; name: string };
   'forgot-password-link': { email: string; name: string; resetUrl: string };
+  'password-changed': { email: string; name: string };
   'verify-email': { email: string; name: string; verifyUrl: string };
   'storage-alert': { email: string; name: string };
   'student-message': { messageId: string; studentName: string; studentEmail: string; content: string; assignmentTitle?: string };
