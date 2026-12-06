@@ -50,4 +50,18 @@ describe('LinkExistingFile', () => {
     await waitFor(() => expect(onLinked).toHaveBeenCalled());
     expect(await screen.findByText(/"סילבוס" נוסף/)).toBeInTheDocument();
   });
+
+  it('moves through the files with the arrow keys and adds the highlighted one with Enter', async () => {
+    link.mockResolvedValue({ data: {} });
+    const user = userEvent.setup();
+    renderButton();
+    await user.click(screen.getByRole('button', { name: /קובץ שכבר קיים באתר/ }));
+    await screen.findByText('מצגת hooks');
+    await user.click(screen.getByRole('combobox'));
+    expect(screen.getAllByRole('option')[0]).toHaveAttribute('aria-selected', 'true');
+    await user.keyboard('{ArrowDown}');
+    expect(screen.getAllByRole('option')[1]).toHaveAttribute('aria-selected', 'true');
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(link).toHaveBeenCalledWith('lesson', 'l9', files[1]));
+  });
 });
