@@ -112,14 +112,14 @@ describe('getStudentProfile', () => {
     });
     p.assignment.findMany.mockResolvedValue([
       {
-        id: 'a1', title: 'תרגיל 1', deadline: past, lesson: { topic: 'מבוא', course: { name: 'JS' } },
+        id: 'a1', title: 'תרגיל 1', deadline: past, lesson: { id: 'l1', topic: 'מבוא', course: { id: 'c1', name: 'JS' } },
         submissions: [{
           id: 's1', submittedAt: past, isLate: false, githubUrl: 'https://github.com/rachel/x', fileName: null, aiStatus: 'done',
           grade: { submissionScore: 100, contentScore: 72, contentApproved: false },
         }],
       },
-      { id: 'a2', title: 'תרגיל 2', deadline: past, lesson: { topic: 'לולאות', course: { name: 'JS' } }, submissions: [] },
-      { id: 'a3', title: 'תרגיל 3', deadline: future, lesson: { topic: 'מערכים', course: { name: 'JS' } }, submissions: [] },
+      { id: 'a2', title: 'תרגיל 2', deadline: past, lesson: { id: 'l2', topic: 'לולאות', course: { id: 'c1', name: 'JS' } }, submissions: [] },
+      { id: 'a3', title: 'תרגיל 3', deadline: future, lesson: { id: 'l3', topic: 'מערכים', course: { id: 'c1', name: 'JS' } }, submissions: [] },
     ]);
   });
 
@@ -140,7 +140,13 @@ describe('getStudentProfile', () => {
 
   it('lists her work with grades the teacher sees even before approval', async () => {
     const profile = await getStudentProfile('rachel');
-    expect(profile.student).toMatchObject({ groupNames: [expect.any(String)], extraCourses: ['קורס נוסף'], emailVerified: false });
+    expect(profile.student).toMatchObject({
+      groupNames: [expect.any(String)], groups: [{ id: 'g1', name: expect.any(String) }],
+      extraCourses: ['קורס נוסף'], emailVerified: false,
+    });
+    expect(profile.work[0]).toMatchObject({ lessonId: 'l1', courseId: 'c1' });
+    // Her courses are those her work, attendance and quizzes come from, each once.
+    expect(profile.student.courses).toEqual([{ id: 'c1', name: 'JS' }]);
     expect(profile.work.map((w) => [w.assignmentId, w.overdue])).toEqual([['a1', false], ['a2', true], ['a3', false]]);
     expect(profile.work[0]!.submission).toMatchObject({ contentScore: 72, contentApproved: false, submissionScore: 100 });
     // Her reach: the group's courses, granted courses and granted lessons, never hidden ones.
@@ -165,13 +171,13 @@ describe('getStudentProfile', () => {
   });
 
   it('keeps the first attempt as the official quiz score and counts the practice ones', async () => {
-    const lesson = { lesson: { topic: 'מבוא', course: { name: 'JS' } } };
+    const lesson = { lesson: { id: 'l1', topic: 'מבוא', course: { id: 'c1', name: 'JS' } } };
     p.quizAttempt.findMany.mockResolvedValue([
       { quizId: 'q1', score: 60, takenAt: past, isOfficial: true, quiz: lesson },
       { quizId: 'q1', score: 95, takenAt: future, isOfficial: false, quiz: lesson },
     ]);
     const { quizzes } = await getStudentProfile('rachel');
-    expect(quizzes).toEqual([expect.objectContaining({ quizId: 'q1', officialScore: 60, bestScore: 95, attempts: 2 })]);
+    expect(quizzes).toEqual([expect.objectContaining({ quizId: 'q1', lessonId: 'l1', courseId: 'c1', officialScore: 60, bestScore: 95, attempts: 2 })]);
   });
 
   it('summarizes message threads, newest first', async () => {

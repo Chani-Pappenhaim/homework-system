@@ -31,6 +31,10 @@ export interface StudentProfile {
     createdAt: string;
     emailVerified: boolean;
     groupNames: string[];
+    /** The groups she is in, for linking and for filtering a report to hers. */
+    groups: Array<{ id: string; name: string }>;
+    /** The courses her work or attendance come from. */
+    courses: Array<{ id: string; name: string }>;
     extraCourses: string[];
     extraLessons: string[];
   };
@@ -39,6 +43,7 @@ export interface StudentProfile {
     title: string;
     lessonId: string;
     lessonTopic: string;
+    courseId: string;
     courseName: string;
     deadline: string | null;
     overdue: boolean;
@@ -64,6 +69,8 @@ export interface StudentProfile {
   }>;
   quizzes: Array<{
     quizId: string;
+    lessonId: string;
+    courseId: string;
     lessonTopic: string;
     courseName: string;
     officialScore: number | null;
@@ -107,6 +114,9 @@ export const studentsApi = {
   /** Edits any student, in a group or not. An empty githubUsername clears it. */
   update: (id: string, data: { name: string; email: string; githubUsername: string }) =>
     api.put<{ success: true; data: { student: StudentSummary } }>(`/students/${id}`, data),
+  /** Resets her password to the default and emails her; she must choose a new one at her next sign-in. */
+  resetPassword: (id: string) =>
+    api.post(`/students/${id}/reset-password`),
   /** Deletes the student's account with all her work — not just a group membership. */
   delete: (id: string) =>
     api.delete(`/students/${id}`),

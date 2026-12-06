@@ -299,6 +299,30 @@ describe('lessons.service file upload/delete', () => {
     expect(confirmMock).toHaveBeenCalledWith(url);
   });
 
+  it('uploadLessonFile accepts the types that used to be turned away elsewhere (wmv, docx, zip, heic)', async () => {
+    p.lessonFile.create.mockImplementation(({ data }: any) => Promise.resolve(data));
+    uploadMock.mockResolvedValue({ url: 'https://res.cloudinary.com/x/raw/upload/v1/lessons/f', bytes: 5 });
+    for (const originalName of ['סרטון.wmv', 'סיכום.docx', 'חומרים.zip', 'תמונה.heic']) {
+      await expect(uploadLessonFile('l1', { buffer: Buffer.from('x'), mimeType: 'application/octet-stream', originalName }, undefined, 'u1')).resolves.toBeDefined();
+    }
+  });
+
+  it('uploadLessonFile refuses a type it does not take, naming the file, and stores nothing', async () => {
+    const err: any = await uploadLessonFile('l1', { buffer: Buffer.from('x'), mimeType: 'application/x-msdownload', originalName: 'setup.exe' }, undefined, 'u1').catch((e) => e);
+    expect(err).toMatchObject({ status: 400 });
+    expect(err.clientMessage).toContain('setup.exe');
+    expect(uploadMock).not.toHaveBeenCalled();
+    expect(p.lessonFile.create).not.toHaveBeenCalled();
+  });
+
+  it('uploadLessonFile releases a directly uploaded file it then refuses', async () => {
+    process.env.CLOUDINARY_CLOUD_NAME = 'our-cloud';
+    const url = 'https://res.cloudinary.com/our-cloud/raw/upload/v1/lessons/setup.exe';
+    await expect(uploadLessonFile('l1', { url, bytes: 10, originalName: 'setup.exe' }, undefined, 'u1')).rejects.toMatchObject({ status: 400 });
+    expect(discardMock).toHaveBeenCalledWith(url, 'u1');
+    expect(p.lessonFile.create).not.toHaveBeenCalled();
+  });
+
   it('uploadLessonFile refuses an uploaded url outside our own storage', async () => {
     process.env.CLOUDINARY_CLOUD_NAME = 'our-cloud';
     await expect(uploadLessonFile('l1', { url: 'https://evil.example/x.pdf', bytes: 1, originalName: 'x.pdf' }, undefined, 'u1'))

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  releaseTime, quietDelayMs, israelTimeToInstant, isValidMinuteOfDay, DEFAULT_QUIET_HOURS, type QuietHours,
+  releaseTime, quietDelayMs, israelTimeToInstant, israelDayStart, isValidMinuteOfDay, DEFAULT_QUIET_HOURS, type QuietHours,
 } from '../../src/utils/quiet-hours';
 
 const iso = (d: Date) => d.toISOString();
@@ -122,4 +122,21 @@ describe('israelTimeToInstant', () => {
 describe('isValidMinuteOfDay', () => {
   it.each([[0], [600], [1439]])('accepts %s', (v) => expect(isValidMinuteOfDay(v)).toBe(true));
   it.each([[-1], [1440], [1.5], ['600'], [null], [undefined], [NaN]])('rejects %s', (v) => expect(isValidMinuteOfDay(v)).toBe(false));
+});
+
+describe('israelDayStart', () => {
+  it('returns midnight Israel time in winter and summer', () => {
+    expect(iso(israelDayStart(new Date('2026-01-15T12:00:00Z')))).toBe('2026-01-14T22:00:00.000Z');
+    expect(iso(israelDayStart(new Date('2026-07-15T12:00:00Z')))).toBe('2026-07-14T21:00:00.000Z');
+  });
+
+  it('keeps the previous date until Israel midnight and rolls over right after it', () => {
+    expect(iso(israelDayStart(new Date('2026-01-15T21:59:59Z')))).toBe('2026-01-14T22:00:00.000Z');
+    expect(iso(israelDayStart(new Date('2026-01-15T22:00:00Z')))).toBe('2026-01-15T22:00:00.000Z');
+  });
+
+  it('handles the 25 hour day when summer time ends', () => {
+    expect(iso(israelDayStart(new Date('2026-10-25T10:00:00Z')))).toBe('2026-10-24T21:00:00.000Z');
+    expect(iso(israelDayStart(new Date('2026-10-26T10:00:00Z')))).toBe('2026-10-25T22:00:00.000Z');
+  });
 });

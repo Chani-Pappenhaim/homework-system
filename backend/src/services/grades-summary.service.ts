@@ -37,15 +37,18 @@ export async function reportScopeLabel(filters: { groupId?: string; courseId?: s
   return [...parts, student?.name].filter(Boolean).join(' ');
 }
 
-/**
- * A course's grades for Excel, laid out like the attendance export: a row per
- * student and a column per assignment, in the order they appear in the course,
- * with the share of mandatory assignments she handed in at the end. The first
- * sheet holds the submission score, the second the content score; a late
- * submission is red on both. With a date range, only the assignments due in
- * those days are included.
- */
-export async function exportCourseSummary(courseId: string, filters: SummaryFilters): Promise<{ buffer: Buffer; label: string }> {
+type CourseGrid = {
+  course: { name: string; group: Parameters<typeof groupDisplayName>[0] };
+  assignments: { id: string; title: string; optional: boolean; topic: string }[];
+  rows: { id: string; name: string; email: string }[];
+  byKey: Map<string, { isLate: boolean; grade: { submissionScore: number | null; contentScore: number | null } | null }>;
+};
+
+/** Thrown for a course that has nothing to show, so a multi-course report can skip it. */
+class EmptyCourseError extends AppError {}
+
+/** One course's students, assignments (those due in the date range) and submissions. */
+async function loadCourseGrid(courseId: string, filters: SummaryFilters): Promise<CourseGrid> {
   const deadline = dayRangeWhere(filters);
   const course = await prisma.course.findUnique({
     where: { id: courseId },
@@ -70,7 +73,7 @@ export async function exportCourseSummary(courseId: string, filters: SummaryFilt
 
   const assignments = course.lessons.flatMap((l) => l.assignments.map((a) => ({ ...a, topic: l.topic })));
   if (!assignments.length) {
-    throw new AppError('No assignments', deadline ? 'אין מטלות שמועד ההגשה שלהן בתאריכים שנבחרו' : 'אין עדיין מטלות בקורס הזה', 404);
+    throw new EmptyCourseError('No assignments', deadline ? 'אין מטלות שמועד ההגשה שלהן בתאריכים שנבחרו' : 'אין עדיין מטלות בקורס הזה', 404);
   }
 
   const [roster, submissions] = await Promise.all([
@@ -92,7 +95,11 @@ export async function exportCourseSummary(courseId: string, filters: SummaryFilt
     .filter((s) => !filters.studentId || s.id === filters.studentId)
     .sort((a, b) => a.name.localeCompare(b.name, 'he'));
 
-  const byKey = new Map(submissions.map((s) => [`${s.studentId}:${s.assignmentId}`, s]));
+  return { course, assignments, rows, byKey: new Map(submissions.map((s) => [`${s.studentId}:${s.assignmentId}`, s])) };
+}
+
+/** Adds the course's two score sheets to the workbook; `sheetName` places the course's name in them when there are several. */
+function addGridSheets(workbook: ExcelJS.Workbook, { assignments, rows, byKey }: CourseGrid, sheetName: (score: string) => string) {
   const titleCount = new Map<string, number>();
   for (const a of assignments) titleCount.set(a.title, (titleCount.get(a.title) ?? 0) + 1);
   const header = (a: (typeof assignments)[number]) => {
@@ -101,9 +108,8 @@ export async function exportCourseSummary(courseId: string, filters: SummaryFilt
   };
   const mandatory = assignments.filter((a) => !a.optional);
 
-  const workbook = new ExcelJS.Workbook();
   for (const { name, score, ungraded } of SHEETS) {
-    const sheet = addReportSheet(workbook, name, [
+    const sheet = addReportSheet(workbook, sheetName(name), [
       { header: 'שם התלמידה', width: 22 },
       { header: 'מייל', width: 26 },
       ...assignments.map((a) => ({ header: header(a), width: 12 })),
@@ -137,7 +143,88 @@ export async function exportCourseSummary(courseId: string, filters: SummaryFilt
       'אחוז הגשה - מתוך מטלות החובה; מטלות רשות לא נספרות',
     ]) sheet.addRow([line]).getCell(1).font = { italic: true, color: { argb: 'FF6B7280' } };
   }
+}
 
-  const label = [course.name, groupDisplayName(course.group)].filter(Boolean).join(' ');
-  return { buffer: (await workbook.xlsx.writeBuffer()) as unknown as Buffer, label };
+const courseLabel = (course: CourseGrid['course']) => [course.name, groupDisplayName(course.group)].filter(Boolean).join(' ');
+
+/**
+ * A course's grades for Excel, laid out like the attendance export: a row per
+ * student and a column per assignment, in the order they appear in the course,
+ * with the share of mandatory assignments she handed in at the end. The first
+ * sheet holds the submission score, the second the content score; a late
+ * submission is red on both. With a date range, only the assignments due in
+ * those days are included.
+ */
+export async function exportCourseSummary(courseId: string, filters: SummaryFilters): Promise<{ buffer: Buffer; label: string }> {
+  const grid = await loadCourseGrid(courseId, filters);
+  const workbook = new ExcelJS.Workbook();
+  addGridSheets(workbook, grid, (score) => score);
+  return { buffer: (await workbook.xlsx.writeBuffer()) as unknown as Buffer, label: courseLabel(grid.course) };
+}
+
+type ScopeFilters = SummaryFilters & { groupId?: string; courseId?: string };
+
+/** The courses a report without a chosen course covers: the student's (within the chosen group), the group's, or all. */
+async function coursesInScope({ groupId, studentId }: ScopeFilters): Promise<{ id: string; name: string }[]> {
+  const memberships = studentId
+    ? await prisma.user.findUnique({
+        where: { id: studentId },
+        select: { studentGroups: { select: { groupId: true } }, courseAccess: { select: { courseId: true } } },
+      })
+    : null;
+  const mine = memberships && [
+    { groupId: { in: memberships.studentGroups.map((g) => g.groupId) } },
+    { id: { in: memberships.courseAccess.map((c) => c.courseId) } },
+  ];
+  return prisma.course.findMany({
+    where: { ...(groupId && { groupId }), ...(mine && { OR: mine }) },
+    orderBy: [{ name: 'asc' }, { createdAt: 'asc' }],
+    select: { id: true, name: true },
+  });
+}
+
+const SHEET_NAME_MAX = 31;
+
+/** An Excel sheet name: no forbidden characters, at most 31 long, and not one already used. */
+function uniqueSheetName(wanted: string, used: Set<string>): string {
+  const clean = wanted.replace(/[\\/?*[\]:]/g, ' ').replace(/\s+/g, ' ').trim();
+  let name = clean.slice(0, SHEET_NAME_MAX);
+  for (let n = 2; used.has(name.toLowerCase()); n++) {
+    const suffix = ` ${n}`;
+    name = `${clean.slice(0, SHEET_NAME_MAX - suffix.length)}${suffix}`;
+  }
+  used.add(name.toLowerCase());
+  return name;
+}
+
+/**
+ * The grades summary for whatever the filters select. A chosen course gives that
+ * course's two sheets; with none chosen every course in scope (the student's,
+ * the group's, or all) gets its own pair of sheets, skipping courses with no
+ * assignments to show.
+ */
+export async function exportGradesSummary(filters: ScopeFilters): Promise<{ buffer: Buffer; label: string }> {
+  if (filters.courseId) return exportCourseSummary(filters.courseId, filters);
+
+  const workbook = new ExcelJS.Workbook();
+  const usedNames = new Set<string>();
+  const courses = await coursesInScope(filters);
+  let added = 0;
+  for (const { id, name } of courses) {
+    let grid: CourseGrid;
+    try {
+      grid = await loadCourseGrid(id, filters);
+    } catch (err) {
+      if (err instanceof EmptyCourseError) continue;
+      throw err;
+    }
+    // A student's own report leaves out courses she has no part in.
+    if (filters.studentId && grid.rows.length === 0) continue;
+    addGridSheets(workbook, grid, (score) => uniqueSheetName(`${name} - ${score}`, usedNames));
+    added++;
+  }
+  if (!added) {
+    throw new AppError('No assignments', 'אין מטלות להצגה בקורסים שנבחרו', 404);
+  }
+  return { buffer: (await workbook.xlsx.writeBuffer()) as unknown as Buffer, label: await reportScopeLabel(filters) };
 }

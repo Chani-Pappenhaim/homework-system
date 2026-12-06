@@ -40,6 +40,11 @@ export function submissionPath(lessonId: string, assignmentId: string, submissio
   return `/teacher/lessons/${lessonId}?assignmentId=${assignmentId}&submissionId=${submissionId}&section=submissions`;
 }
 
+/** One assignment, opened on the teacher's lesson page. */
+export function assignmentPath(lessonId: string, assignmentId: string): string {
+  return `/teacher/lessons/${lessonId}?tab=assignments&assignmentId=${assignmentId}`;
+}
+
 /**
  * An assignment on the student's lesson page: the assignments tab, scrolled to
  * where she submits it.

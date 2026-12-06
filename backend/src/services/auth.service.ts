@@ -126,15 +126,25 @@ export async function requestPasswordReset(email: string): Promise<void> {
   }
 }
 
+export const MAX_PROFILE_NAME = 70;
+
+/** A display name: one line, trimmed, never empty and not longer than a name field allows. */
+function cleanDisplayName(value: unknown): string {
+  const name = typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
+  if (!name) throw new AppError('Name is required', 'יש להזין שם', 400);
+  if (name.length > MAX_PROFILE_NAME) {
+    throw new AppError('Name too long', `השם ארוך מדי (עד ${MAX_PROFILE_NAME} תווים)`, 400);
+  }
+  return name;
+}
+
 /** A user editing her own details on the profile page. */
 export async function updateProfile(userId: string, data: {
   name?: string; email?: string; githubUsername?: string | null; emailNotifications?: boolean;
 }): Promise<UserWithGroups> {
   const update: { name?: string; githubUsername?: string | null; emailNotifications?: boolean } = {};
   if (data.name !== undefined) {
-    const name = String(data.name).trim();
-    if (!name) throw new AppError('Name is required', 'יש להזין שם', 400);
-    update.name = name;
+    update.name = cleanDisplayName(data.name);
   }
   if (data.githubUsername !== undefined) {
     update.githubUsername = data.githubUsername ? normalizeGithubUsername(data.githubUsername) || null : null;

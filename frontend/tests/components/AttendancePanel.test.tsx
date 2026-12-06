@@ -136,7 +136,7 @@ describe('AttendancePanel', () => {
   it('checks an excel file first and saves it only once the teacher confirms', async () => {
     const preview = {
       dryRun: true, saved: 2, updated: 1, added: 1, unchanged: 0, skipped: 0,
-      sessionsCreated: 1, newSessions: ['10/12/2026'], errors: ['שורה 4: סטטוס לא מוכר ("אולי")'],
+      sessionsCreated: 1, newSessions: ['10/12/2026'], linkedSessions: ['03/12/2026 (מערכים)'], errors: ['שורה 4: סטטוס לא מוכר ("אולי")'],
     };
     api.importFile
       .mockResolvedValueOnce({ data: { data: preview } })
@@ -151,6 +151,7 @@ describe('AttendancePanel', () => {
     expect(await within(dialog).findByText('2 סימונים תקינים ייקלטו')).toBeInTheDocument();
     expect(within(dialog).getByText(/1 ישנו סימון קיים · 1 יתווספו/)).toBeInTheDocument();
     expect(within(dialog).getByText('10/12/2026')).toBeInTheDocument();
+    expect(within(dialog).getByText('03/12/2026 (מערכים)')).toBeInTheDocument();
     expect(within(dialog).getByText(/סטטוס לא מוכר/)).toBeInTheDocument();
     expect(api.importFile).toHaveBeenCalledTimes(1);
     expect(api.importFile).toHaveBeenLastCalledWith('c1', file, true);

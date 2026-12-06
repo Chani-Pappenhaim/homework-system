@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BarChart2, ClipboardCheck, Github, Mail, MailWarning, MessageSquare, Pencil, Trash2 } from 'lucide-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { BarChart2, ClipboardCheck, Github, KeyRound, Mail, MailWarning, MessageSquare, Pencil, Trash2 } from 'lucide-react';
 import { studentsApi, type StudentProfile } from '@/api/students.api';
 import { Card, CardHeader } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -10,13 +10,15 @@ import { PageHeader } from '@/components/ui/page-header';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { StudentEditDialog } from '@/components/teacher/StudentEditDialog';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { useToast } from '@/components/ui/toast';
 import { STATUS_META, formatDay } from '@/lib/attendance';
 import { cn, formatDate, formatDateTime } from '@/lib/utils';
 import { unwrap } from '@/lib/api-utils';
 import { getApiErrorMessage } from '@/lib/errors';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { useDeleteStudent } from '@/hooks/useDeleteStudent';
-import { submissionPath } from '@/components/lesson/LessonRoute';
+import { assignmentPath, submissionPath } from '@/components/lesson/LessonRoute';
 import { scoreTone } from '@/lib/scores';
 import { AssignmentFlags } from '@/components/lesson/AssignmentFlags';
 import { LtrText } from '@/components/ui/ltr-text';
@@ -45,6 +47,10 @@ function Tile({ label, value, sub, tone }: { label: string; value: string; sub?:
     </Card>
   );
 }
+
+const linkClass = 'hover:text-clay hover:underline';
+const coursePage = (courseId: string) => `/teacher/courses/${courseId}`;
+const lessonPage = (lessonId: string) => `/teacher/lessons/${lessonId}`;
 
 function WorkStatus({ w }: { w: Work }) {
   if (w.submission) return w.submission.isLate ? <Badge variant="warning">באיחור</Badge> : <Badge variant="success">הוגש</Badge>;
@@ -92,11 +98,13 @@ function WorkList({ work }: { work: Work[] }) {
             <li key={w.assignmentId} className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-5 py-3">
               <div className="min-w-0 flex-1">
                 <p className="flex items-center gap-1.5 font-medium text-ink">
-                  <span className="truncate">{w.title}</span>
+                  <Link to={assignmentPath(w.lessonId, w.assignmentId)} className={cn('truncate', linkClass)}>{w.title}</Link>
                   <AssignmentFlags hidden={w.hidden} optional={w.optional} />
                 </p>
                 <p className="truncate text-xs text-ink/50">
-                  {w.courseName} · {w.lessonTopic}
+                  <Link to={coursePage(w.courseId)} className={linkClass}>{w.courseName}</Link>
+                  {' · '}
+                  <Link to={lessonPage(w.lessonId)} className={linkClass}>{w.lessonTopic}</Link>
                   {w.submission
                     ? ` · הוגש ${formatDateTime(w.submission.submittedAt)}`
                     : w.deadline ? ` · עד ${formatDate(w.deadline)}` : ''}
@@ -142,7 +150,9 @@ function AttendanceList({ courses }: { courses: StudentProfile['attendance'] }) 
             return (
               <li key={c.courseId} className="space-y-2 px-5 py-3">
                 <div className="flex items-center justify-between gap-2">
-                  <p className="truncate font-medium text-ink">{c.courseName}</p>
+                  <p className="truncate font-medium text-ink">
+                    <Link to={`${coursePage(c.courseId)}?tab=attendance`} className={linkClass} title="לנוכחות בקורס">{c.courseName}</Link>
+                  </p>
                   <span className={cn('font-display text-lg font-black', scoreTone(c.summary.rate))}>
                     {c.summary.rate != null ? `${c.summary.rate}%` : '-'}
                   </span>
@@ -195,9 +205,11 @@ function QuizList({ quizzes }: { quizzes: StudentProfile['quizzes'] }) {
           {quizzes.map((q) => (
             <li key={q.quizId} className="flex items-center justify-between gap-3 px-5 py-2.5">
               <div className="min-w-0">
-                <p className="truncate text-sm font-medium text-ink">{q.lessonTopic}</p>
+                <p className="truncate text-sm font-medium text-ink">
+                  <Link to={`${lessonPage(q.lessonId)}?tab=quiz`} className={linkClass} title="לחידון">{q.lessonTopic}</Link>
+                </p>
                 <p className="truncate text-xs text-ink/50">
-                  {q.courseName} · {formatDate(q.takenAt)}
+                  <Link to={coursePage(q.courseId)} className={linkClass}>{q.courseName}</Link> · {formatDate(q.takenAt)}
                   {q.attempts > 1 && ` · ${q.attempts - 1} ניסיונות תרגול (הכי גבוה ${Math.round(q.bestScore)})`}
                 </p>
               </div>
@@ -251,6 +263,13 @@ export default function StudentDetailPage() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [editing, setEditing] = useState(false);
+  const [resetOpen, setResetOpen] = useState(false);
+  const toast = useToast();
+  const resetPassword = useMutation({
+    mutationFn: () => studentsApi.resetPassword(id!),
+    onSuccess: () => { setResetOpen(false); toast.success('הסיסמא אופסה ל-12345678'); },
+    onError: (e) => { setResetOpen(false); toast.error(getApiErrorMessage(e, 'איפוס הסיסמא נכשל')); },
+  });
   const { confirmDialog, deleteStudent, deletingId } = useDeleteStudent({ onDeleted: () => navigate('/teacher/students') });
 
   if (isLoading) {
@@ -291,6 +310,7 @@ export default function StudentDetailPage() {
               <Link to={`/teacher/reports?studentId=${student.id}`}><BarChart2 size={13} /> בדוח הציונים</Link>
             </Button>
             <Button variant="outline" size="sm" onClick={() => setEditing(true)}><Pencil size={13} /> עריכת פרטים</Button>
+            <Button variant="outline" size="sm" onClick={() => setResetOpen(true)}><KeyRound size={13} /> איפוס סיסמא</Button>
             <Button variant="outline" size="sm" onClick={() => deleteStudent(student)} loading={deletingId === student.id} className="text-coral">
               <Trash2 size={13} /> מחיקת חשבון
             </Button>
@@ -315,6 +335,17 @@ export default function StudentDetailPage() {
           >
             <Github size={14} /> {student.githubUsername}
           </a>
+        )}
+        {student.groups.length > 0 && (
+          <span className="text-xs">
+            {student.groups.length > 1 ? 'קבוצות: ' : 'קבוצה: '}
+            {student.groups.map((g, i) => (
+              <span key={g.id}>
+                {i > 0 && ', '}
+                <Link to={`/teacher/groups/${g.id}`} className={linkClass}>{g.name}</Link>
+              </span>
+            ))}
+          </span>
         )}
         {student.extraCourses.length > 0 && <span className="text-xs">קורסים נוספים: {student.extraCourses.join(', ')}</span>}
         {student.extraLessons.length > 0 && <span className="text-xs">שיעורים נוספים: {student.extraLessons.join(', ')}</span>}
@@ -354,6 +385,17 @@ export default function StudentDetailPage() {
           qc.invalidateQueries({ queryKey: ['students'] });
           qc.invalidateQueries({ queryKey: ['group'] });
         }}
+      />
+
+      <ConfirmDialog
+        open={resetOpen}
+        onOpenChange={setResetOpen}
+        title="איפוס סיסמא"
+        description={`לאפס את הסיסמא של ${student.name} ל-12345678? היא תקבל על כך מייל, תנותק מכל המכשירים ותתבקש לבחור סיסמא חדשה בכניסה הבאה.`}
+        confirmLabel="איפוס"
+        destructive={false}
+        loading={resetPassword.isPending}
+        onConfirm={() => resetPassword.mutate()}
       />
 
       {confirmDialog}

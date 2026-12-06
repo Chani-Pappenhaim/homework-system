@@ -13,7 +13,7 @@ vi.mock('@/api/grades.api', () => ({
 }));
 vi.mock('@/lib/utils', async (importOriginal) => ({ ...(await importOriginal<object>()), downloadBlob: vi.fn() }));
 vi.mock('@/api/groups.api', () => ({ groupsApi: { list: vi.fn(), get: vi.fn() } }));
-vi.mock('@/api/students.api', () => ({ studentsApi: { overview: vi.fn(), search: vi.fn() } }));
+vi.mock('@/api/students.api', () => ({ studentsApi: { overview: vi.fn(), search: vi.fn(), profile: vi.fn() } }));
 vi.mock('@/api/courses.api', () => ({ coursesApi: { list: vi.fn() } }));
 vi.mock('@/api/submissions.api', () => ({
   submissionsApi: { importSubmissions: vi.fn(), downloadImportTemplate: vi.fn() },
@@ -239,15 +239,81 @@ describe('ReportsPage - course summary', () => {
       headers: { 'content-disposition': `attachment; filename="_.xlsx"; filename*=UTF-8''${encodeURIComponent(name)}` },
     });
     renderWithProviders(<ReportsPage />, { initialEntries: ['/?courseId=c1&from=2026-10-01'] });
-    await userEvent.click(await screen.findByRole('button', { name: /דוח מסכם לקורס/ }));
+    await userEvent.click(await screen.findByRole('button', { name: /דוח מסכם/ }));
     await waitFor(() => expect(downloadBlob).toHaveBeenCalledWith(expect.any(Blob), name));
     expect(gradesApi.exportCourseSummary).toHaveBeenCalledWith({ courseId: 'c1', from: '2026-10-01' });
   });
 
-  it('asks for a course before downloading the summary', async () => {
-    renderWithProviders(<ReportsPage />);
-    await userEvent.click(await screen.findByRole('button', { name: /דוח מסכם לקורס/ }));
-    expect(await screen.findByText('לדוח המסכם צריך לבחור קורס בסינון')).toBeInTheDocument();
-    expect(gradesApi.exportCourseSummary).not.toHaveBeenCalled();
+  it('downloads the summary without a chosen course, for whatever the filters select', async () => {
+    (gradesApi.exportCourseSummary as any).mockResolvedValue({ data: new Blob(['x']), headers: {} });
+    renderWithProviders(<ReportsPage />, { initialEntries: ['/?studentId=s1'] });
+    await userEvent.click(await screen.findByRole('button', { name: /דוח מסכם/ }));
+    await waitFor(() => expect(downloadBlob).toHaveBeenCalled());
+    expect(gradesApi.exportCourseSummary).toHaveBeenCalledWith({ studentId: 's1' });
+    expect(screen.queryByText(/צריך לבחור קורס/)).not.toBeInTheDocument();
+  });
+});
+
+describe('ReportsPage - coming from a student page', () => {
+  const profileOf = (student: object) => ({ data: { data: { student: { id: 's1', name: 'רחל', ...student } } } });
+  const sel = (label: string) => screen.getByLabelText(label) as HTMLSelectElement;
+
+  beforeEach(() => {
+    groupsList.mockResolvedValue({ data: { data: { groups: twoGroups } } });
+    coursesList.mockResolvedValue({ data: { data: { courses: sameNameCourses } } });
+  });
+
+  it('fills in her group and course when she has just one of each', async () => {
+    (studentsApi.profile as any).mockResolvedValue(profileOf({ groups: [{ id: 'g1', name: 'קבוצה א' }], courses: [{ id: 'c1', name: 'React' }] }));
+    renderWithProviders(<ReportsPage />, { initialEntries: ['/?studentId=s1'] });
+    await waitFor(() => expect(sel('סינון לפי קבוצה').value).toBe('g1'));
+    await waitFor(() => expect(sel('סינון לפי קורס').value).toBe('c1'));
+    expect(optionNames(sel('סינון לפי קבוצה'))).toEqual(['כל הקבוצות', 'קבוצה א 2026']);
+    await waitFor(() => expect(report).toHaveBeenLastCalledWith({ groupId: 'g1', courseId: 'c1', studentId: 's1' }));
+  });
+
+  it('lists only her groups and courses and leaves the choice empty when she has several', async () => {
+    (studentsApi.profile as any).mockResolvedValue(profileOf({
+      groups: [{ id: 'g1', name: 'קבוצה א' }, { id: 'g2', name: 'קבוצה ב' }],
+      courses: [{ id: 'c1', name: 'React' }, { id: 'c3', name: 'Node' }],
+    }));
+    renderWithProviders(<ReportsPage />, { initialEntries: ['/?studentId=s1'] });
+    await waitFor(() => expect(optionNames(sel('סינון לפי קורס')).length).toBeGreaterThan(1));
+    expect(sel('סינון לפי קבוצה').value).toBe('');
+    expect(sel('סינון לפי קורס').value).toBe('');
+    expect(optionNames(sel('סינון לפי קבוצה'))).toEqual(['כל הקבוצות', 'קבוצה א 2026', 'קבוצה ב 2026']);
+    // Both groups' courses are hers (she is in both groups), so all three show, telling the two Reacts apart.
+    expect(optionNames(sel('סינון לפי קורס'))).toEqual(['כל הקורסים', 'React · קבוצה א', 'React · קבוצה ב', 'Node']);
+  });
+
+  it('hides the groups and courses that are not hers', async () => {
+    (studentsApi.profile as any).mockResolvedValue(profileOf({ groups: [{ id: 'g2', name: 'קבוצה ב' }], courses: [] }));
+    renderWithProviders(<ReportsPage />, { initialEntries: ['/?studentId=s1&from=2026-10-01'] });
+    await waitFor(() => expect(optionNames(sel('סינון לפי קבוצה'))).toEqual(['כל הקבוצות', 'קבוצה ב 2026']));
+    expect(optionNames(sel('סינון לפי קורס'))).toEqual(['כל הקורסים', 'React', 'Node']);
+  });
+
+  it('does not override a group or course the link already names, and lets the teacher clear one afterwards', async () => {
+    (studentsApi.profile as any).mockResolvedValue(profileOf({ groups: [{ id: 'g1', name: 'קבוצה א' }], courses: [{ id: 'c1', name: 'React' }] }));
+    renderWithProviders(<ReportsPage />, { initialEntries: ['/?studentId=s1&groupId=g1'] });
+    await waitFor(() => expect(studentsApi.profile).toHaveBeenCalled());
+    await waitFor(() => expect(optionNames(sel('סינון לפי קורס'))).toEqual(['כל הקורסים', 'React']));
+    expect(sel('סינון לפי קורס').value).toBe('');
+
+    await userEvent.selectOptions(sel('סינון לפי קבוצה'), '');
+    await waitFor(() => expect(sel('סינון לפי קבוצה').value).toBe(''));
+    expect(sel('סינון לפי קורס').value).toBe('');
+    expect(studentsApi.profile).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps her chosen when switching between her own groups', async () => {
+    (studentsApi.profile as any).mockResolvedValue(profileOf({
+      groups: [{ id: 'g1', name: 'קבוצה א' }, { id: 'g2', name: 'קבוצה ב' }], courses: [],
+    }));
+    groupGet.mockResolvedValue({ data: { data: { group: { students: [{ id: 's1', name: 'רחל', email: 'r@x.com' }] } } } });
+    renderWithProviders(<ReportsPage />, { initialEntries: ['/?studentId=s1'] });
+    await waitFor(() => expect(optionNames(sel('סינון לפי קבוצה'))).toHaveLength(3));
+    await userEvent.selectOptions(sel('סינון לפי קבוצה'), 'g2');
+    await waitFor(() => expect(report).toHaveBeenLastCalledWith({ groupId: 'g2', studentId: 's1' }));
   });
 });

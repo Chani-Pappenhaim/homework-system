@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useSyncedForm } from '@/hooks/useSyncedForm';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
-import { Camera, Clock, KeyRound, LogOut, Mail, Moon, Pencil, Save, Type } from 'lucide-react';
+import { Camera, Clock, KeyRound, LogOut, Mail, Moon, Pencil, Save, Type, User } from 'lucide-react';
 import { AvatarEditor } from '@/components/profile/AvatarEditor';
 import { messagesApi } from '@/api/messages.api';
 import { siteApi } from '@/api/site.api';
@@ -29,6 +29,7 @@ export default function SettingsPage() {
     <div className="space-y-5" dir="rtl">
       <PageHeader title="הגדרות" meta="לוח בקרה · הגדרות" />
       <ProfilePictureCard />
+      <TeacherNameCard />
       <SiteNameCard />
       <EmailSenderCard />
       <LatePenaltyCard />
@@ -81,6 +82,54 @@ function ProfilePictureCard() {
         <AvatarEditor />
       </CardContent>
     </Card>
+  );
+}
+
+/** The teacher's own name: the one shown beside her picture in the header and to students on her messages. */
+function TeacherNameCard() {
+  const toast = useToast();
+  const user = useAuthStore((st) => st.user);
+  const accessToken = useAuthStore((st) => st.accessToken);
+  const setAuth = useAuthStore((st) => st.setAuth);
+  const saved = user?.name ?? '';
+  const [name, setName] = useState(saved);
+  const [editing, setEditing] = useState(false);
+  const trimmed = name.replace(/\s+/g, ' ').trim();
+
+  const save = useMutation({
+    mutationFn: () => authApi.updateMe({ name: trimmed }),
+    onSuccess: (res) => {
+      if (accessToken) setAuth(res.data.data.user, accessToken);
+      toast.success('השם נשמר');
+      setEditing(false);
+    },
+    onError: (e) => toast.error(getApiErrorMessage(e, 'השמירה נכשלה')),
+  });
+
+  function startEditing() {
+    setName(saved);
+    setEditing(true);
+  }
+
+  return (
+    <SettingCard
+      icon={<User size={15} />}
+      title="השם שלי"
+      summary={<span className="font-semibold">{saved || '-'}</span>}
+      editing={editing}
+      onEdit={startEditing}
+    >
+      <p className="text-sm text-ink-soft">
+        השם שלך כמו שהוא מופיע בחשבון: בכותרת העמוד ובהודעות שהתלמידות מקבלות ממך. כדי לשנות את שורת המורה בכותרת האתר ובדף הכניסה - ראי "שם האתר". את שם השולח במיילים אפשר להגדיר בנפרד.
+      </p>
+      <Input label="השם שלי" value={name} maxLength={MAX_SENDER_NAME} onChange={(e) => setName(e.target.value)} />
+      <div className="flex gap-2">
+        <Button onClick={() => save.mutate()} loading={save.isPending} disabled={!trimmed || trimmed === saved}>
+          <Save size={14} /> שמירה
+        </Button>
+        <Button variant="outline" onClick={() => setEditing(false)}>ביטול</Button>
+      </div>
+    </SettingCard>
   );
 }
 

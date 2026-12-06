@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../../src/config/prisma', () => ({
   prisma: {
-    course: { findUnique: vi.fn() },
+    course: { findUnique: vi.fn(), findMany: vi.fn() },
     group: { findUnique: vi.fn() },
     user: { findUnique: vi.fn() },
     submission: { findMany: vi.fn() },
@@ -13,7 +13,7 @@ vi.mock('../../src/services/roster.service', () => ({ loadRoster: vi.fn() }));
 import ExcelJS from 'exceljs';
 import { prisma } from '../../src/config/prisma';
 import { loadRoster } from '../../src/services/roster.service';
-import { exportCourseSummary, reportScopeLabel } from '../../src/services/grades-summary.service';
+import { exportCourseSummary, exportGradesSummary, reportScopeLabel } from '../../src/services/grades-summary.service';
 
 const p = prisma as any;
 const roster = loadRoster as any;
@@ -161,5 +161,84 @@ describe('reportScopeLabel', () => {
     p.group.findUnique.mockResolvedValue(GROUP);
     expect(await reportScopeLabel({ groupId: 'g1' })).toBe('סמינר קבוצה א תשפ״ז');
     expect(await reportScopeLabel({})).toBe('');
+  });
+});
+
+describe('exportGradesSummary', () => {
+  const twoCourses = () => {
+    p.course.findMany.mockResolvedValue([{ id: 'c1', name: 'ריאקט' }, { id: 'c2', name: 'ג׳אווה' }]);
+    p.course.findUnique.mockImplementation(async ({ where }: any) => ({
+      ...course([{ topic: 'שיעור 1', assignments: [{ id: `a-${where.id}`, title: 'תרגיל' }] }]),
+      name: where.id === 'c1' ? 'ריאקט' : 'ג׳אווה',
+    }));
+    roster.mockResolvedValue([student('s1', 'אביגיל')]);
+    p.submission.findMany.mockResolvedValue([]);
+  };
+
+  it('with a chosen course behaves like the single-course summary', async () => {
+    p.course.findUnique.mockResolvedValue(course([{ topic: 'ש', assignments: [{ id: 'a1', title: 'תרגיל' }] }]));
+    roster.mockResolvedValue([student('s1', 'אביגיל')]);
+    p.submission.findMany.mockResolvedValue([]);
+    const { buffer } = await exportGradesSummary({ courseId: 'c1' });
+    expect((await read(buffer)).worksheets.map((w) => w.name)).toEqual(['ציון הגשה', 'ציון תוכן']);
+    expect(p.course.findMany).not.toHaveBeenCalled();
+  });
+
+  it('without a course gives each of her courses its own pair of sheets', async () => {
+    twoCourses();
+    p.user.findUnique.mockImplementation(async ({ select }: any) =>
+      select.studentGroups ? { studentGroups: [{ groupId: 'g1' }], courseAccess: [{ courseId: 'c2' }] } : { name: 'אביגיל' });
+    const { buffer, label } = await exportGradesSummary({ studentId: 's1' });
+    expect((await read(buffer)).worksheets.map((w) => w.name)).toEqual([
+      'ריאקט - ציון הגשה', 'ריאקט - ציון תוכן', 'ג׳אווה - ציון הגשה', 'ג׳אווה - ציון תוכן',
+    ]);
+    expect(p.course.findMany.mock.calls[0][0].where).toEqual({
+      OR: [{ groupId: { in: ['g1'] } }, { id: { in: ['c2'] } }],
+    });
+    expect(label).toBe('אביגיל');
+  });
+
+  it('limits the courses to the chosen group', async () => {
+    twoCourses();
+    p.group.findUnique.mockResolvedValue(GROUP);
+    await exportGradesSummary({ groupId: 'g1' });
+    expect(p.course.findMany.mock.calls[0][0].where).toEqual({ groupId: 'g1' });
+  });
+
+  it('with nothing chosen covers every course', async () => {
+    twoCourses();
+    await exportGradesSummary({});
+    expect(p.course.findMany.mock.calls[0][0].where).toEqual({});
+  });
+
+  it('skips a course with no assignments and one she has no part in', async () => {
+    twoCourses();
+    p.user.findUnique.mockImplementation(async ({ select }: any) =>
+      select.studentGroups ? { studentGroups: [], courseAccess: [] } : { name: 'אביגיל' });
+    p.course.findUnique.mockImplementation(async ({ where }: any) => where.id === 'c1'
+      ? course([{ topic: 'ש', assignments: [] }])
+      : { ...course([{ topic: 'ש', assignments: [{ id: 'a9', title: 'תרגיל' }] }]), name: 'ג׳אווה' });
+    // Course 2 has assignments but she is neither on its roster nor has she handed anything in.
+    roster.mockResolvedValue([student('other', 'אחרת')]);
+    await expect(exportGradesSummary({ studentId: 's1' })).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('keeps sheet names valid and unique even for long or repeated course names', async () => {
+    p.course.findMany.mockResolvedValue([
+      { id: 'c1', name: 'קורס עם שם ארוך מאוד מאוד שעובר את המגבלה של אקסל' },
+      { id: 'c2', name: 'קורס עם שם ארוך מאוד מאוד שעובר את המגבלה של אקסל' },
+    ]);
+    p.course.findUnique.mockImplementation(async () => course([{ topic: 'ש', assignments: [{ id: 'a1', title: 'תרגיל' }] }]));
+    roster.mockResolvedValue([student('s1', 'אביגיל')]);
+    p.submission.findMany.mockResolvedValue([]);
+    const { buffer } = await exportGradesSummary({});
+    const names = (await read(buffer)).worksheets.map((w) => w.name);
+    expect(new Set(names.map((n) => n.toLowerCase())).size).toBe(names.length);
+    expect(names.every((n) => n.length <= 31)).toBe(true);
+  });
+
+  it('says so when no course in scope has anything to show', async () => {
+    p.course.findMany.mockResolvedValue([]);
+    await expect(exportGradesSummary({})).rejects.toMatchObject({ status: 404 });
   });
 });

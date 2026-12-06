@@ -18,7 +18,15 @@ export interface CloudinaryUploadResult {
 
 function messageFromCloudinaryError(raw: string): string {
   if (/file size too large|maximum file size|exceeds the maximum/i.test(raw)) {
-    return 'ההעלאה נכשלה - הקובץ גדול מדי וחורג מהמכסה המותרת';
+    // Cloudinary words it as "File size too large. Got 12345678. Maximum is 10485760."
+    const [, got, max] = /got (\d+)\D+maximum is (\d+)/i.exec(raw) ?? [];
+    const mb = (bytes: string) => `${(Number(bytes) / (1024 * 1024)).toFixed(1).replace(/\.0$/, '')}MB`;
+    return got && max
+      ? `ההעלאה נכשלה - הקובץ גדול מדי (${mb(got)}) וחורג ממכסת שרת האחסון (${mb(max)} לקובץ)`
+      : 'ההעלאה נכשלה - הקובץ גדול מדי וחורג מהמכסה המותרת';
+  }
+  if (/unsupported|not allowed|invalid (image|video|file)|format/i.test(raw)) {
+    return `ההעלאה נכשלה - שרת האחסון לא קיבל את הקובץ (${raw})`;
   }
   if (/quota|credit|plan storage|storage limit/i.test(raw)) {
     return 'ההעלאה נכשלה - נגמר מקום האחסון בחשבון האחסון (Cloudinary). יש לפנות למנהל המערכת';

@@ -19,6 +19,7 @@ router.get('/online', studentsController.online);
 router.get('/:id/profile', studentsController.profile);
 router.post('/', studentsController.createStudent);
 router.put('/:id', studentsController.updateStudent);
+router.post('/:id/reset-password', studentsController.resetPassword);
 router.delete('/:id', studentsController.deleteStudent);
 
 export default router;

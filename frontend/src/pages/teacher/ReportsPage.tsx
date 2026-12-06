@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { Download, ClipboardCheck, Upload } from 'lucide-react';
 import { gradesApi } from '@/api/grades.api';
@@ -80,9 +80,21 @@ export default function ReportsPage() {
     queryFn: () => gradesApi.report(filters),
   });
 
-  const groups = sortGroups(unwrap(groupsData)?.groups ?? []);
+  // A chosen student narrows the group and course choices to her own.
+  const { data: profileData } = useQuery({
+    queryKey: ['students', 'profile', studentId],
+    queryFn: () => studentsApi.profile(studentId),
+    enabled: Boolean(studentId),
+  });
+  const studentProfile = studentId ? unwrap(profileData)?.student : undefined;
+  const studentGroupIds = studentProfile && new Set(studentProfile.groups.map((g) => g.id));
+  const studentCourseIds = studentProfile && new Set(studentProfile.courses.map((c) => c.id));
+
+  const groups = sortGroups((unwrap(groupsData)?.groups ?? []).filter((g) => !studentGroupIds || studentGroupIds.has(g.id)));
+  const studentCourses = (unwrap(coursesData)?.courses ?? [])
+    .filter((c) => !studentGroupIds || studentGroupIds.has(c.groupId) || studentCourseIds!.has(c.id));
   // A chosen group narrows the course list to that group's courses
-  const courses = sortCourses((unwrap(coursesData)?.courses ?? []).filter((c) => !groupId || c.groupId === groupId));
+  const courses = sortCourses(studentCourses.filter((c) => !groupId || c.groupId === groupId));
   const courseLabels = distinctLabels(courses, (c) => c.name, (c) => c.groupName);
   const report: ReportRow[] = unwrap(reportData)?.report ?? [];
   const studentOptions: { id: string; name: string; email: string }[] = (groupId
@@ -91,11 +103,27 @@ export default function ReportsPage() {
   ).slice().sort((a, b) => compareNames(a.name, b.name));
   const studentLabels = distinctLabels(studentOptions, (s) => s.name, (s) => s.email);
 
+  // Coming from a student's page fills in her group and course when each is only one; with
+  // several, both lists hold hers and an empty choice means all of them. Done once per student,
+  // so clearing a filter afterwards is not undone.
+  const prefilledFor = useRef('');
+  useEffect(() => {
+    if (!studentId || !studentProfile || !coursesData || prefilledFor.current === studentId) return;
+    prefilledFor.current = studentId;
+    if (groupId || courseId) return;
+    const patch: Record<string, string> = {};
+    if (studentProfile.groups.length === 1) patch.groupId = studentProfile.groups[0].id;
+    if (studentCourses.length === 1) patch.courseId = studentCourses[0].id;
+    if (Object.keys(patch).length) setParams(patch);
+  }, [studentId, studentProfile, coursesData, groupId, courseId, studentCourses, setParams]);
+
   const changeGroup = (next: string) => {
     // A course of another group would leave the report empty with no visible reason
     const course = unwrap(coursesData)?.courses.find((c) => c.id === courseId);
     const keepCourse = !next || !course || course.groupId === next;
-    setParams({ groupId: next, studentId: '', ...(!keepCourse && { courseId: '' }) });
+    // A student of another group would too; one of the new group stays chosen
+    const keepStudent = !next || !studentGroupIds || studentGroupIds.has(next);
+    setParams({ groupId: next, ...(!keepStudent && { studentId: '' }), ...(!keepCourse && { courseId: '' }) });
   };
 
   const exportMutation = useMutation({
@@ -108,7 +136,7 @@ export default function ReportsPage() {
   });
 
   const summaryMutation = useMutation({
-    mutationFn: () => gradesApi.exportCourseSummary({ ...filters, courseId }),
+    mutationFn: () => gradesApi.exportCourseSummary(filters),
     onSuccess: (res) => {
       downloadBlob(res.data as Blob, fileNameFrom(res, `ציונים ${dayRangeLabel(filters) || todayISO()}.xlsx`));
       setExportError('');
@@ -128,12 +156,12 @@ export default function ReportsPage() {
               variant="outline"
               size="sm"
               loading={summaryMutation.isPending}
-              onClick={() => (courseId ? summaryMutation.mutate() : setExportError('לדוח המסכם צריך לבחור קורס בסינון'))}
-              title={courseId
-                ? 'טבלה מסכמת של הקורס: שורה לכל תלמידה, עמודה לכל מטלה ואחוז הגשה. גיליון לציון ההגשה וגיליון לציון התוכן, איחורים באדום. עם תאריכים - המטלות שמועד ההגשה שלהן בטווח'
-                : 'בחרי קורס כדי להוריד את הטבלה המסכמת שלו'}
+              onClick={() => summaryMutation.mutate()}
+              title={'טבלה מסכמת לפי הסינון: שורה לכל תלמידה, עמודה לכל מטלה ואחוז הגשה. גיליון לציון ההגשה וגיליון לציון התוכן, איחורים באדום. '
+                + (courseId ? '' : 'בלי קורס נבחר - כל הקורסים שבסינון, כל קורס בגיליונות משלו. ')
+                + 'עם תאריכים - המטלות שמועד ההגשה שלהן בטווח'}
             >
-              <Download size={13} /> דוח מסכם לקורס
+              <Download size={13} /> דוח מסכם
             </Button>
             <Button
               variant="outline"

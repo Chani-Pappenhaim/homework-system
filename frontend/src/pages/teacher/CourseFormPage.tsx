@@ -20,6 +20,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { FileUpload } from '@/components/ui/file-upload';
+import { ATTACHMENT_ACCEPT, attachmentProblem } from '@/lib/attachment-validation';
+import { useAttachmentUploads } from '@/hooks/useAttachmentUploads';
 import { PreviewableTypes } from '@/components/ui/previewable-types';
 import { FileGallery } from '@/components/ui/file-gallery';
 import { BackLink } from '@/components/ui/back-link';
@@ -109,15 +111,9 @@ export default function CourseFormPage(props: Partial<CoursePageProps>) {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['course', id] }),
   });
 
-  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
-  const uploadFileMutation = useMutation({
-    mutationFn: (vars: { file: File; name?: string }) => {
-      setUploadProgress(0);
-      return coursesApi.uploadFile(id!, vars.file, vars.name, setUploadProgress);
-    },
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['course', id] }); toast.success('הקובץ הועלה'); },
-    onError: (e: any) => toast.error(getApiErrorMessage(e, 'העלאת הקובץ נכשלה')),
-    onSettled: () => setUploadProgress(null),
+  const attachments = useAttachmentUploads({
+    uploadOne: (file, name, onProgress) => coursesApi.uploadFile(id!, file, name, onProgress),
+    onUploaded: () => qc.invalidateQueries({ queryKey: ['course', id] }),
   });
 
   const deleteFileMutation = useMutation({
@@ -317,8 +313,11 @@ export default function CourseFormPage(props: Partial<CoursePageProps>) {
               <FileUpload
                 withName
                 hint={<PreviewableTypes className="mt-1.5" />}
-                onFile={(file, name) => uploadFileMutation.mutate({ file, name })}
-                label={uploadFileMutation.isPending ? `מעלה... ${uploadProgress ?? 0}%` : 'העלה קובץ לקורס'}
+                onFile={() => {}}
+                onFiles={attachments.upload}
+                validate={attachmentProblem}
+                accept={ATTACHMENT_ACCEPT}
+                label={attachments.label('העלה קבצים לקורס')}
               />
               <LinkExistingFile target="course" targetId={course.id} onLinked={() => qc.invalidateQueries({ queryKey: ['course', id] })} />
               <FileGallery source="course" files={course.files} onDelete={(fileId) => deleteFileMutation.mutate(fileId)} onRename={(fileId, name) => renameFileMutation.mutate({ fileId, name })} onToggleHidden={(fileId, hidden) => hiddenFileMutation.mutate({ fileId, hidden })} className="mt-1" />

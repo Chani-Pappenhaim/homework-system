@@ -96,6 +96,16 @@ export function ImportAttendanceDialog({ courseId, onClose }: { courseId: string
                   {dry && <p className="mt-1.5 text-xs text-ink-soft">אין עדיין מפגש בתאריכים האלה. אם התכוונת לעדכן מפגש קיים - כדאי לבדוק שהתאריכים בקובץ נכונים.</p>}
                 </div>
               )}
+              {(result.linkedSessions?.length ?? 0) > 0 && (
+                <div className="rounded-lg border border-sage/40 bg-sage/10 p-3 text-sm text-ink">
+                  <p className="mb-1 font-semibold">
+                    {dry ? 'יקושרו' : 'קושרו'} {result.linkedSessions.length} מפגשים קיימים לשיעור שבאתר
+                  </p>
+                  <ul className="max-h-32 space-y-0.5 overflow-y-auto text-xs">
+                    {result.linkedSessions.map((s) => <li key={s} dir="auto">{s}</li>)}
+                  </ul>
+                </div>
+              )}
               {result.errors.length > 0 && (
                 <div className="rounded-lg border border-coral/40 bg-coral/8 p-3">
                   <p className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold text-coral">

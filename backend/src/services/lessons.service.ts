@@ -2,6 +2,7 @@ import { prisma } from '../config/prisma';
 import { AppError } from '../utils/errors';
 import { uploadBuffer, createUploadSignature, toFileDTO, destroyByUrl, isOwnUpload } from '../utils/storage';
 import { confirmUpload, discardPendingUpload } from './pending-uploads.service';
+import { assertAttachmentAllowed } from '../utils/attachment-types';
 import { releaseFileUrls, submissionFileUrls } from './file-refs.service';
 import { assertLessonAccess, getCourseReach } from './access.service';
 import { studentIdsOfGroup, resolveStudentsByEmails } from './access-grants';
@@ -336,6 +337,13 @@ export async function uploadLessonFile(
   const direct = !('buffer' in file);
   if (direct && !isOwnUpload(file.url, 'lessons')) {
     throw new AppError('Uploaded file URL is not ours', 'כתובת הקובץ שהועלה אינה תקינה', 400);
+  }
+  try {
+    assertAttachmentAllowed(file.originalName, 'buffer' in file ? file.buffer.length : file.bytes);
+  } catch (err) {
+    // A refused direct upload is already stored, pending; it is released rather than left for the sweep.
+    if (direct) await discardPendingUpload(file.url, userId);
+    throw err;
   }
   const { url, bytes } = 'buffer' in file
     ? await uploadBuffer(file.buffer, file.mimeType, 'lessons', file.originalName)

@@ -7,6 +7,8 @@ export interface StudentImportResult {
   totalRows: number;
   toAdd: number;
   alreadyInGroup: number;
+  /** Existing students whose name is taken from the sheet. */
+  namesUpdated: number;
   errors: string[];
 }
 

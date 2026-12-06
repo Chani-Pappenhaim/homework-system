@@ -14,7 +14,7 @@ vi.mock('bullmq', () => {
   return { Queue, Worker, QueueEvents };
 });
 vi.mock('../../src/services/grades-summary.service', () => ({
-  exportCourseSummary: vi.fn(async () => ({ buffer: Buffer.from('xlsx'), label: 'ריאקט סמינר קבוצה א' })),
+  exportGradesSummary: vi.fn(async () => ({ buffer: Buffer.from('xlsx'), label: 'ריאקט סמינר קבוצה א' })),
   reportScopeLabel: vi.fn(async () => 'סמינר קבוצה א'),
 }));
 vi.mock('../../src/services/grades.service', async (importOriginal) => ({
@@ -41,13 +41,14 @@ describe('grades report downloads', () => {
     expect(res.status).toBe(200);
     expect(res.headers['content-type']).toContain('spreadsheetml');
     expect(res.headers['content-disposition']).toContain(encodeURIComponent('ציונים ריאקט סמינר קבוצה א מ-01.10.2026.xlsx'));
-    expect(summary.exportCourseSummary).toHaveBeenCalledWith('c1', expect.objectContaining({ courseId: 'c1', from: '2026-10-01' }));
+    expect(summary.exportGradesSummary).toHaveBeenCalledWith(expect.objectContaining({ courseId: 'c1', from: '2026-10-01' }));
   });
 
-  it('asks for a course', async () => {
-    const res = await request(app).get('/api/grades/report/summary').set('Authorization', admin);
-    expect(res.status).toBe(400);
-    expect(summary.exportCourseSummary).not.toHaveBeenCalled();
+  it('downloads the summary without a course, for a student, as all of the filters select', async () => {
+    const res = await request(app).get('/api/grades/report/summary?studentId=s1').set('Authorization', admin);
+    expect(res.status).toBe(200);
+    expect(summary.exportGradesSummary).toHaveBeenCalledWith(expect.objectContaining({ studentId: 's1' }));
+    expect(summary.exportGradesSummary).toHaveBeenCalledWith(expect.not.objectContaining({ courseId: expect.anything() }));
   });
 
   it('is for the teacher only', async () => {

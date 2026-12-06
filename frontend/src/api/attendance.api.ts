@@ -50,6 +50,8 @@ export interface ImportResult {
   sessionsCreated: number;
   /** New meetings, as "15/10/2026" or "15/10/2026 (topic)". */
   newSessions: string[];
+  /** Existing meetings that are (or will be) tied to the lesson of their date. */
+  linkedSessions: string[];
   errors: string[];
 }
 

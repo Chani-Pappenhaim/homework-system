@@ -30,6 +30,7 @@ import {
   toUserDTO,
   requestPasswordReset,
   resetPasswordWithToken,
+  updateProfile,
 } from '../../src/services/auth.service';
 import { hashToken } from '../../src/utils/token-hash';
 
@@ -249,6 +250,35 @@ describe('auth.service', () => {
       const err = vi.spyOn(console, 'error').mockImplementation(() => {});
       await expect(resetPasswordWithToken('tok', 'newpassword')).resolves.toBeUndefined();
       err.mockRestore();
+    });
+  });
+
+  describe('updateProfile - display name', () => {
+    const userRow = { id: 't1', name: 'Adi Shalom', email: 'a@x.com', role: 'ADMIN', groups: [] };
+    beforeEach(() => {
+      p.user.findUnique.mockResolvedValue(userRow);
+      p.user.findFirst.mockResolvedValue(userRow);
+    });
+
+    it('saves a trimmed single-line name', async () => {
+      await updateProfile('t1', { name: '  המורה   עדי\nשלום  ' });
+      expect(p.user.update).toHaveBeenCalledWith({ where: { id: 't1' }, data: { name: 'המורה עדי שלום' } });
+    });
+
+    it.each([[''], ['   ']])('refuses a blank name (%s)', async (name) => {
+      await expect(updateProfile('t1', { name })).rejects.toMatchObject({ status: 400 });
+      expect(p.user.update).not.toHaveBeenCalled();
+    });
+
+    it('refuses a name longer than 70 characters but accepts exactly 70', async () => {
+      await expect(updateProfile('t1', { name: 'א'.repeat(71) })).rejects.toMatchObject({ status: 400 });
+      await updateProfile('t1', { name: 'א'.repeat(70) });
+      expect(p.user.update).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves the name alone when it is not part of the update', async () => {
+      await updateProfile('t1', { emailNotifications: false });
+      expect(p.user.update).toHaveBeenCalledWith({ where: { id: 't1' }, data: { emailNotifications: false } });
     });
   });
 
