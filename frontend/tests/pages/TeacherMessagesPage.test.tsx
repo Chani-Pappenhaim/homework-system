@@ -114,6 +114,8 @@ describe('TeacherMessagesPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'שלחי' }));
 
     await waitFor(() => expect(reply).toHaveBeenCalledWith('m1', 'תשובה שלי', {}));
+    // A sent reply closes the conversation.
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     // Typing into the rich editor is slow when the whole suite runs in parallel.
   }, 15000);
 
@@ -370,6 +372,8 @@ describe('a message to a whole group', () => {
 
     await waitFor(() => expect(sendToGroup).toHaveBeenCalledWith('g1', 'שיעור מחר מבוטל', 'GROUP_BCC', undefined));
     expect(await screen.findByText(/ההודעה נשלחה ל-12 תלמידות/)).toBeInTheDocument();
+    // The compose dialog closes once the message is sent.
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   }, 15000);
 
   it('sends a visible message with a subject when the teacher chooses so', async () => {

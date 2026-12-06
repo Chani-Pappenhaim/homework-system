@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, Clock, Trash2, Send, MessageSquarePlus, MailX, Users } from 'lucide-react';
 import { messagesApi } from '@/api/messages.api';
 import { MAX_MESSAGE_LENGTH } from '@/lib/limits';
+import { useToast } from '@/components/ui/toast';
 import { Button } from '@/components/ui/button';
 import { MarkdownField } from '@/components/ui/markdown-field';
 import { Badge } from '@/components/ui/badge';
@@ -45,6 +46,7 @@ export default function StudentMessagesPage() {
   usePageTitle('הודעות');
   const qc = useQueryClient();
   const [confirmDialog, ask] = useConfirm();
+  const toast = useToast();
   const { openId, composeOpen, openConversation, closeConversation, setComposeOpen } = useMessageDialogs();
   const [content, setContent] = useState('');
   const [subject, setSubject] = useState('');
@@ -70,6 +72,7 @@ export default function StudentMessagesPage() {
     mutationFn: () => messagesApi.send(content, undefined, subject.trim() || undefined),
     onSuccess: () => {
       setContent(''); setSubject(''); setError(''); setComposeOpen(false);
+      toast.success('ההודעה נשלחה');
       qc.invalidateQueries({ queryKey: ['my-messages'] });
     },
     onError: (e: any) => setError(getApiErrorMessage(e, 'שגיאה בשליחה')),
@@ -108,6 +111,8 @@ export default function StudentMessagesPage() {
       qc.invalidateQueries({ queryKey: ['my-messages'] });
       qc.invalidateQueries({ queryKey: threadQueryKey(id) });
       setReplyText('');
+      toast.success('התגובה נשלחה');
+      closeConversation();
     },
   });
 

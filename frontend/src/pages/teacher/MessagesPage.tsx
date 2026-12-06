@@ -120,6 +120,8 @@ export default function TeacherMessagesPage() {
       qc.invalidateQueries({ queryKey: ['teacher-messages'] });
       qc.invalidateQueries({ queryKey: threadQueryKey(id) });
       setReplyText('');
+      toast.success('התגובה נשלחה');
+      closeConversation();
     },
   });
 
@@ -156,7 +158,7 @@ export default function TeacherMessagesPage() {
     },
     onSuccess: (sent) => {
       qc.invalidateQueries({ queryKey: ['teacher-messages'] });
-      if (composeTo === 'group') toast.success(`ההודעה נשלחה ל-${sent} תלמידות, בשיחה אחת`);
+      toast.success(composeTo === 'group' ? `ההודעה נשלחה ל-${sent} תלמידות, בשיחה אחת` : 'ההודעה נשלחה');
       setComposeOpen(false);
       resetCompose();
     },
