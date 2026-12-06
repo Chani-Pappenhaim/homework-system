@@ -75,6 +75,18 @@ export async function grantAccess(req: Request, res: Response) {
   }
 }
 
+export async function grantAccessBulk(req: Request, res: Response) {
+  try {
+    const { groupId, emails } = req.body as { groupId?: string; emails?: string[] };
+    const result = groupId
+      ? await coursesService.grantCourseAccessByGroup(req.params.id as string, groupId)
+      : await coursesService.grantCourseAccessByEmails(req.params.id as string, emails ?? []);
+    res.status(201).json({ success: true, data: result });
+  } catch (err: any) {
+    sendError(res, err);
+  }
+}
+
 export async function revokeAccess(req: Request, res: Response) {
   try {
     await coursesService.revokeCourseAccess(req.params.id as string, req.params.studentId as string);

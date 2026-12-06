@@ -4,6 +4,7 @@ import { uploadBuffer, createUploadSignature, toFileDTO, destroyByUrl, isOwnUplo
 import { confirmUpload, discardPendingUpload } from './pending-uploads.service';
 import { releaseFileUrls, submissionFileUrls } from './file-refs.service';
 import { getCourseReach } from './access.service';
+import { studentIdsOfGroup, resolveStudentsByEmails } from './access-grants';
 import { groupDisplayName, groupNameSelect } from '../utils/group-name';
 import { countPastDeadlines, upcomingDeadline } from '../utils/deadlines';
 import { ASSIGNMENT_ORDER } from '../utils/assignment-view';
@@ -271,6 +272,27 @@ export async function grantCourseAccess(courseId: string, studentId: string) {
   });
   if (exists) throw new AppError('Access already exists', 'לתלמידה כבר יש גישה לקורס זה', 409);
   await prisma.courseAccess.create({ data: { studentId, courseId } });
+}
+
+async function grantCourseAccessBulk(courseId: string, studentIds: string[]) {
+  const unique = [...new Set(studentIds)];
+  if (unique.length === 0) return { granted: 0 };
+  const result = await prisma.courseAccess.createMany({
+    data: unique.map((studentId) => ({ studentId, courseId })),
+    skipDuplicates: true,
+  });
+  return { granted: result.count };
+}
+
+/** Lets every student of a group into the whole course in one call. */
+export async function grantCourseAccessByGroup(courseId: string, groupId: string) {
+  return grantCourseAccessBulk(courseId, await studentIdsOfGroup(groupId));
+}
+
+/** Lets students into the whole course from a list of emails; unknown emails are reported back, not silently dropped. */
+export async function grantCourseAccessByEmails(courseId: string, emails: string[]) {
+  const { studentIds, notFound } = await resolveStudentsByEmails(emails);
+  return { ...(await grantCourseAccessBulk(courseId, studentIds)), notFound };
 }
 
 export async function revokeCourseAccess(courseId: string, studentId: string) {

@@ -3,11 +3,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 vi.mock('../../src/config/prisma', () => ({
   prisma: {
     course: { findMany: vi.fn(), findUnique: vi.fn(), create: vi.fn(), update: vi.fn(), delete: vi.fn() },
-    user: { findUnique: vi.fn(), findFirst: vi.fn() },
-    studentGroup: { findFirst: vi.fn(), count: vi.fn() },
+    user: { findUnique: vi.fn(), findFirst: vi.fn(), findMany: vi.fn() },
+    studentGroup: { findFirst: vi.fn(), findMany: vi.fn(), count: vi.fn() },
     lessonAccess: { findUnique: vi.fn() },
     courseFile: { findUnique: vi.fn(), delete: vi.fn(), create: vi.fn(), update: vi.fn(), count: vi.fn().mockResolvedValue(0) },
-    courseAccess: { findMany: vi.fn(), findUnique: vi.fn(), create: vi.fn(), deleteMany: vi.fn() },
+    courseAccess: { findMany: vi.fn(), findUnique: vi.fn(), create: vi.fn(), createMany: vi.fn(), deleteMany: vi.fn() },
     lessonFile: { count: vi.fn().mockResolvedValue(0) },
     submission: { count: vi.fn().mockResolvedValue(0), findMany: vi.fn().mockResolvedValue([]) },
     courseLink: { create: vi.fn(), delete: vi.fn() },
@@ -46,6 +46,8 @@ import {
   deleteCourse,
   setCourseFileHidden,
   grantCourseAccess,
+  grantCourseAccessByGroup,
+  grantCourseAccessByEmails,
 } from '../../src/services/courses.service';
 
 const p = prisma as any;
@@ -430,5 +432,31 @@ describe('courses.service course access', () => {
     p.user.findFirst.mockResolvedValue({ id: 's1' });
     p.courseAccess.findUnique.mockResolvedValue({ studentId: 's1', courseId: 'c1' });
     await expect(grantCourseAccess('c1', 's1')).rejects.toMatchObject({ status: 409 });
+  });
+
+  it('lets a whole group into the course in one call, skipping those who already have access', async () => {
+    p.studentGroup.findMany.mockResolvedValue([{ studentId: 's1' }, { studentId: 's2' }]);
+    p.courseAccess.createMany.mockResolvedValue({ count: 1 });
+    expect(await grantCourseAccessByGroup('c1', 'g1')).toEqual({ granted: 1 });
+    expect(p.courseAccess.createMany).toHaveBeenCalledWith({
+      data: [{ studentId: 's1', courseId: 'c1' }, { studentId: 's2', courseId: 'c1' }],
+      skipDuplicates: true,
+    });
+  });
+
+  it('grants nothing for an empty group without hitting the database', async () => {
+    p.studentGroup.findMany.mockResolvedValue([]);
+    expect(await grantCourseAccessByGroup('c1', 'g1')).toEqual({ granted: 0 });
+    expect(p.courseAccess.createMany).not.toHaveBeenCalled();
+  });
+
+  it('grants access from emails case-insensitively and reports the unknown ones', async () => {
+    p.user.findMany.mockResolvedValue([{ id: 's1', email: 'a@x.com' }]);
+    p.courseAccess.createMany.mockResolvedValue({ count: 1 });
+    const r = await grantCourseAccessByEmails('c1', [' A@x.com ', 'a@x.com', 'nobody@x.com']);
+    expect(r).toEqual({ granted: 1, notFound: ['nobody@x.com'] });
+    expect(p.user.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { email: { in: ['a@x.com', 'nobody@x.com'] }, role: 'STUDENT' },
+    }));
   });
 });

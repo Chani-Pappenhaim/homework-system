@@ -30,6 +30,7 @@ router.patch('/:id/files/:fileId', requireRole('ADMIN'), coursesController.renam
 router.patch('/:id/files/:fileId/hidden', requireRole('ADMIN'), coursesController.setFileHidden);
 router.get('/:id/access', requireRole('ADMIN'), coursesController.getAccess);
 router.post('/:id/access', requireRole('ADMIN'), coursesController.grantAccess);
+router.post('/:id/access/bulk', requireRole('ADMIN'), coursesController.grantAccessBulk);
 router.delete('/:id/access/:studentId', requireRole('ADMIN'), coursesController.revokeAccess);
 
 // Assignments for many lessons at once: a sheet with a row per lesson, filled in and uploaded back.
