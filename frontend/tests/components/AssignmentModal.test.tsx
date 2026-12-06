@@ -205,3 +205,46 @@ describe('AssignmentModal - the lesson files the AI review relies on', () => {
     expect(screen.queryByText('קבצי השיעור לבדיקת ה-AI (אופציונלי)')).not.toBeInTheDocument();
   });
 });
+
+describe('AssignmentModal - explanations only for ticked options', () => {
+  const OPTIONAL_HINT = /לא חובה: מי שלא הגישה/;
+  const HIDDEN_HINT = /המטלה לא תופיע לתלמידות/;
+  const AI_HINT = /התלמידות יוכלו לבקש בדיקת AI/;
+  const LARGE_HINT = /ה-AI יקרא עד 50 קבצים/;
+
+  it('shows no grey explanation for an option that is not ticked', () => {
+    renderModal('new');
+    expect(screen.queryByText(OPTIONAL_HINT)).not.toBeInTheDocument();
+    expect(screen.queryByText(HIDDEN_HINT)).not.toBeInTheDocument();
+    expect(screen.queryByText(LARGE_HINT)).not.toBeInTheDocument();
+    // AI review is ticked by default for a new assignment, so its explanation is there.
+    expect(screen.getByText(AI_HINT)).toBeInTheDocument();
+  });
+
+  it('reveals the explanation when the option is ticked and drops it when unticked', async () => {
+    renderModal('new');
+    const optional = screen.getByRole('checkbox', { name: /מטלת רשות/ });
+    await userEvent.click(optional);
+    expect(screen.getByText(OPTIONAL_HINT)).toBeInTheDocument();
+    expect(optional).toHaveAccessibleDescription(/לא חובה/);
+    await userEvent.click(optional);
+    expect(screen.queryByText(OPTIONAL_HINT)).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('checkbox', { name: /תרגיל גדול/ }));
+    expect(screen.getByText(LARGE_HINT)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('checkbox', { name: /לאפשר בדיקת AI/ }));
+    expect(screen.queryByText(AI_HINT)).not.toBeInTheDocument();
+  });
+
+  it('offers a lesson file whose stored name has no extension, going by its type', () => {
+    const files = [{ id: 'f9', lessonId: 'l1', name: 'סיכום שיעור', extension: 'pdf', url: 'u9', uploadedAt: '2026-01-01' }] as never[];
+    renderModal('new', undefined, files);
+    expect(screen.getByRole('checkbox', { name: /סיכום שיעור/ })).toBeInTheDocument();
+  });
+
+  it('says why no file is offered when the lesson has none the AI can read', () => {
+    renderModal('new', undefined, []);
+    expect(screen.getByText(/יש להעלות אותם קודם בלשונית "קבצים"/)).toBeInTheDocument();
+  });
+});

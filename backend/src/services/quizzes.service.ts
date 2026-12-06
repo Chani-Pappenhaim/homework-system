@@ -5,7 +5,7 @@ import { assertLessonAccess } from './access.service';
 import { NOT_PUBLISHED_MESSAGE, validateQuestions } from './quiz-questions';
 import { quizQueue } from '../infrastructure/queues/queues';
 import { assertAiAvailable } from './ai-availability';
-import { quizExcludedFiles } from '../utils/code-extraction';
+import { nameWithExtension, quizExcludedFiles } from '../utils/code-extraction';
 import type {
   QuizJobProgress, QuizFailureKind, QuizGenerationStage, QuizSourceFiles,
 } from '../infrastructure/queues/job-types';
@@ -126,10 +126,10 @@ async function readGenerationState(lessonId: string, role: string): Promise<Gene
 async function excludedFilesOf(lessonId: string): Promise<string[]> {
   const files = await prisma.lessonFile.findMany({
     where: { lessonId },
-    select: { name: true },
+    select: { name: true, url: true },
     orderBy: { uploadedAt: 'asc' },
   });
-  return quizExcludedFiles(files.map((f) => f.name));
+  return quizExcludedFiles(files.map(nameWithExtension));
 }
 
 function toJson(questions: unknown) {

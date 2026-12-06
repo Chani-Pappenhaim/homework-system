@@ -1,6 +1,6 @@
 import AdmZip from 'adm-zip';
 import mammoth from 'mammoth';
-import { toDeliveryUrl } from './storage';
+import { fileExtension, toDeliveryUrl } from './storage';
 import { githubHeaders, getRepoStatus } from './github';
 
 const CODE_EXTENSIONS = ['.js', '.ts', '.jsx', '.tsx', '.py', '.html', '.css', '.java', '.cs', '.cpp', '.c'];
@@ -194,6 +194,16 @@ const INLINE_MIME_TYPES: Record<string, string> = {
 
 const extensionOf = (name: string) => name.split('.').pop()?.toLowerCase() ?? '';
 
+/**
+ * The file's name with its extension. Older uploads were stored under a display
+ * name without one, so the extension then comes from the file's URL.
+ */
+export function nameWithExtension(file: { name: string; url?: string | null }): string {
+  if (/\.[A-Za-z0-9]+$/.test(file.name)) return file.name;
+  const ext = file.url ? fileExtension({ url: file.url }) : '';
+  return ext ? `${file.name}.${ext}` : file.name;
+}
+
 /** Whether quiz generation can use this file, as text or as an inline file. */
 export function isQuizReadableFile(name: string): boolean {
   const ext = extensionOf(name);
@@ -269,10 +279,11 @@ export async function extractLessonFiles(
   let attempted = 0;
 
   for (const file of files) {
-    const ext = extensionOf(file.name);
+    const typedName = nameWithExtension(file);
+    const ext = extensionOf(typedName);
     const skip = (reason: SkippedFileReason) => result.skipped.push({ name: file.name, reason });
 
-    if (!isQuizReadableFile(file.name)) { skip('unsupported'); continue; }
+    if (!isQuizReadableFile(typedName)) { skip('unsupported'); continue; }
     // Reported rather than silently dropped, so the teacher knows it was not read.
     if (++attempted > ATTACHMENT_MAX_FILES) { skip('too-many'); continue; }
     if (file.sizeBytes != null && Number(file.sizeBytes) > ATTACHMENT_MAX_BYTES) { skip('too-large'); continue; }

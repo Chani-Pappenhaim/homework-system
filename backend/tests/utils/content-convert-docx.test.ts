@@ -60,6 +60,13 @@ describe('Word documents the plain conversion lost parts of', () => {
   });
   afterEach(() => { process.env.CLOUDINARY_CLOUD_NAME = savedCloud; vi.restoreAllMocks(); });
 
+  it('keeps the whole text of a long document, down to its last paragraph', async () => {
+    const body = Array.from({ length: 1500 }, (_, i) => para(`פסקה ${i + 1} ${'מלל '.repeat(40)}`)).join('') + para('סוף המסמך');
+    const md = await fileToMarkdown('long.docx', docxOf(body));
+    expect(md).toContain('פסקה 1500');
+    expect(md.endsWith('סוף המסמך')).toBe(true);
+  });
+
   it('keeps a table as a Markdown table, its first row the header', async () => {
     const cell = (t: string) => `<w:tc><w:p><w:r><w:t>${t}</w:t></w:r></w:p></w:tc>`;
     const md = await fileToMarkdown('t.docx', docxOf(

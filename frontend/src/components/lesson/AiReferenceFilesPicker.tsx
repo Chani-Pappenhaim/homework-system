@@ -9,8 +9,16 @@ export function AiReferenceFilesPicker({ files, value, onChange }: {
   onChange: (ids: string[]) => void;
 }) {
   // Only files the AI can read are offered, so nothing ticked here is silently skipped.
-  const readable = files.filter((file) => isAiReadableFile(file.name));
-  if (readable.length === 0) return null;
+  const readable = files.filter((file) => isAiReadableFile(file.name, file.extension));
+  if (readable.length === 0) {
+    return (
+      <p className="text-xs text-ink-soft">
+        {files.length === 0
+          ? 'כדי שה-AI יבדוק לפי קבצי השיעור, יש להעלות אותם קודם בלשונית "קבצים" של השיעור.'
+          : 'אין בשיעור קבצים שה-AI יכול לקרוא (קבצי ZIP או וידאו, למשל, אינם נקראים).'}
+      </p>
+    );
+  }
 
   function toggle(id: string, checked: boolean) {
     onChange(checked ? [...value, id] : value.filter((v) => v !== id));

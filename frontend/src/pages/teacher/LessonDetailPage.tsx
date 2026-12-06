@@ -23,7 +23,7 @@ import { AssignmentModal } from '@/components/lesson/AssignmentModal';
 import { AssignmentView, ASSIGNMENT_SECTIONS, DEFAULT_ASSIGNMENT_SECTION, type AssignmentSection } from '@/components/lesson/AssignmentView';
 import { LessonAccessPanel } from '@/components/lesson/LessonAccessPanel';
 import { QuizResultsCard } from '@/components/lesson/QuizResultsCard';
-import QuizPanel from '@/components/teacher/QuizPanel';
+import { QuizEditorSection } from '@/components/teacher/QuizEditorSection';
 import QuizDashboard from '@/components/teacher/QuizDashboard';
 import { cn, formatDateFull, toExternalUrl } from '@/lib/utils';
 import { getApiErrorMessage } from '@/lib/errors';
@@ -432,12 +432,13 @@ export default function LessonDetailPage({ lessonId, lessonNumber }: Partial<Les
             >
               <ChevronRight size={15} /> חזרה לפרטי החידון
             </button>
-            <QuizPanel
+            {quizResults && <QuizDashboard data={quizResults} />}
+            <QuizEditorSection
               lessonId={lesson.id}
               hasContent={Boolean(lesson.contentMd?.trim())}
               hasFiles={lesson.files.length > 0}
+              quizExists={Boolean(lesson.quiz?.exists)}
             />
-            {quizResults && <QuizDashboard data={quizResults} />}
           </>
         )}
       </div>

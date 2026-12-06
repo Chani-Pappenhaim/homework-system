@@ -2,6 +2,7 @@ import type { AiPaidFallback } from '@prisma/client';
 import { prisma } from '../config/prisma';
 import { AppError } from '../utils/errors';
 import { DEFAULT_LATE_POLICY, type LatePolicy } from '../utils/grading';
+import { MAX_AI_GENERAL_INSTRUCTIONS, isValidModelId, normalizeGeneralInstructions } from '../utils/ai-prompt';
 import { DEFAULT_QUIET_HOURS, isValidMinuteOfDay, type QuietHours } from '../utils/quiet-hours';
 
 // The single settings row.
@@ -12,9 +13,21 @@ export const AI_PAID_FALLBACKS: readonly AiPaidFallback[] = ['DAILY_QUOTA', 'ANY
 export interface AiSettings {
   /** When calls may move from the free Gemini key to the paid one. */
   paidFallback: AiPaidFallback;
+  /** The Gemini model id the teacher chose; null = the server's default model. */
+  model: string | null;
+  /** The teacher's general instructions for every AI review; null = none. */
+  generalInstructions: string | null;
 }
 
-const DEFAULT_AI_SETTINGS: AiSettings = { paidFallback: 'DAILY_QUOTA' };
+const DEFAULT_AI_SETTINGS: AiSettings = { paidFallback: 'DAILY_QUOTA', model: null, generalInstructions: null };
+
+function toAiSettings(row: {
+  aiPaidFallback: AiPaidFallback;
+  aiModel: string | null;
+  aiGeneralInstructions: string | null;
+}): AiSettings {
+  return { paidFallback: row.aiPaidFallback, model: row.aiModel, generalInstructions: row.aiGeneralInstructions };
+}
 
 /**
  * The teacher's AI settings: the defaults until she first saves them. A failed
@@ -24,7 +37,7 @@ const DEFAULT_AI_SETTINGS: AiSettings = { paidFallback: 'DAILY_QUOTA' };
 export async function getAiSettings(): Promise<AiSettings> {
   try {
     const row = await prisma.appSettings.findUnique({ where: { id: SETTINGS_ID } });
-    return row ? { paidFallback: row.aiPaidFallback } : DEFAULT_AI_SETTINGS;
+    return row ? toAiSettings(row) : DEFAULT_AI_SETTINGS;
   } catch (err) {
     console.warn('[settings] could not read the AI settings - using the defaults:', (err as Error)?.message ?? err);
     return DEFAULT_AI_SETTINGS;
@@ -184,15 +197,60 @@ export async function updateQuietHours(input: { startMinute?: unknown; releaseMi
   return { startMinute, releaseMinute };
 }
 
-export async function updateAiSettings(input: { paidFallback?: unknown }): Promise<AiSettings> {
-  const paidFallback = input?.paidFallback as AiPaidFallback;
-  if (!AI_PAID_FALLBACKS.includes(paidFallback)) {
-    throw new AppError(`Invalid paidFallback: ${String(input?.paidFallback)}`, 'ההגדרה שנבחרה אינה חוקית', 400);
+/** A model id, or null (back to the default) for an empty one. */
+function aiModelValue(value: unknown): string | null {
+  if (value !== null && typeof value !== 'string') throw new AppError('Invalid model', 'שם המודל אינו תקין', 400);
+  const model = (value ?? '').trim();
+  if (!model) return null;
+  if (!isValidModelId(model)) {
+    throw new AppError(
+      `Invalid model id: ${model}`,
+      'שם המודל אינו תקין. יש להעתיק אותו בדיוק כפי שגוגל מציגה (אותיות באנגלית, ספרות, נקודה ומקף), למשל gemini-2.5-flash',
+      400
+    );
+  }
+  return model;
+}
+
+/** The general instructions, or null (none) for an empty text. */
+function aiGeneralInstructionsValue(value: unknown): string | null {
+  if (value !== null && typeof value !== 'string') {
+    throw new AppError('Invalid general instructions', 'ההנחיות הכלליות אינן תקינות', 400);
+  }
+  const text = normalizeGeneralInstructions(value ?? '');
+  if (text.length > MAX_AI_GENERAL_INSTRUCTIONS) {
+    throw new AppError(
+      'General instructions too long',
+      `ההנחיות הכלליות ארוכות מדי (עד ${MAX_AI_GENERAL_INSTRUCTIONS} תווים)`,
+      400
+    );
+  }
+  return text || null;
+}
+
+/** Saves the AI settings that were sent; the others stay as they are. */
+export async function updateAiSettings(
+  input: { paidFallback?: unknown; model?: unknown; generalInstructions?: unknown }
+): Promise<AiSettings> {
+  const data: { aiPaidFallback?: AiPaidFallback; aiModel?: string | null; aiGeneralInstructions?: string | null } = {};
+  if (input?.paidFallback !== undefined) {
+    const paidFallback = input.paidFallback as AiPaidFallback;
+    if (!AI_PAID_FALLBACKS.includes(paidFallback)) {
+      throw new AppError(`Invalid paidFallback: ${String(input.paidFallback)}`, 'ההגדרה שנבחרה אינה חוקית', 400);
+    }
+    data.aiPaidFallback = paidFallback;
+  }
+  if (input?.model !== undefined) data.aiModel = aiModelValue(input.model);
+  if (input?.generalInstructions !== undefined) {
+    data.aiGeneralInstructions = aiGeneralInstructionsValue(input.generalInstructions);
+  }
+  if (Object.keys(data).length === 0) {
+    throw new AppError('Nothing to update', 'ההגדרה שנבחרה אינה חוקית', 400);
   }
   const row = await prisma.appSettings.upsert({
     where: { id: SETTINGS_ID },
-    create: { id: SETTINGS_ID, aiPaidFallback: paidFallback },
-    update: { aiPaidFallback: paidFallback },
+    create: { id: SETTINGS_ID, ...data },
+    update: data,
   });
-  return { paidFallback: row.aiPaidFallback };
+  return toAiSettings(row);
 }

@@ -161,6 +161,52 @@ describe('AiUsagePage - Gemini quota card', () => {
   });
 });
 
+describe('AiUsagePage - model and general instructions', () => {
+  const withSettings = (settings: object) => ({
+    ...sampleSummary,
+    settings: { model: null, defaultModel: 'gemini-3.6-flash', generalInstructions: null, maxGeneralInstructions: 1500, ...settings },
+  });
+
+  it('shows the default model and says no instructions were set', async () => {
+    renderSummary(withSettings({}));
+    expect(await screen.findByText('gemini-3.6-flash')).toBeInTheDocument();
+    expect(screen.getByText('לא הוגדרו')).toBeInTheDocument();
+  });
+
+  it('explains that API keys live in the server environment and are never entered here', async () => {
+    renderSummary(withSettings({}));
+    expect(await screen.findByText(/GEMINI_API_KEY_PAID/)).toBeInTheDocument();
+    expect(screen.getByText(/לא מוזנים ולא נשמרים באתר/)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/מפתח/)).not.toBeInTheDocument();
+  });
+
+  it('saves the model and the instructions together', async () => {
+    updateSettings.mockResolvedValue({ data: { success: true, data: {} } });
+    renderSummary(withSettings({}));
+
+    await userEvent.click(await screen.findByRole('button', { name: 'עריכת מודל והנחיות' }));
+    await userEvent.type(screen.getByLabelText('שם המודל'), ' gemini-2.5-flash ');
+    await userEvent.type(screen.getByLabelText('הנחיות כלליות לכל בדיקות ה-AI'), 'כתבי בחום');
+    await userEvent.click(screen.getByRole('button', { name: 'שמירת הגדרות' }));
+
+    await waitFor(() => expect(updateSettings).toHaveBeenCalledWith({
+      model: 'gemini-2.5-flash', generalInstructions: 'כתבי בחום',
+    }));
+  });
+
+  it('keeps save disabled until something changed, and cancel drops the edit', async () => {
+    renderSummary(withSettings({ model: 'gemini-2.5-pro', generalInstructions: 'קצר' }));
+
+    await userEvent.click(await screen.findByRole('button', { name: 'עריכת מודל והנחיות' }));
+    expect(screen.getByRole('button', { name: 'שמירת הגדרות' })).toBeDisabled();
+    await userEvent.type(screen.getByLabelText('שם המודל'), 'x');
+    expect(screen.getByRole('button', { name: 'שמירת הגדרות' })).toBeEnabled();
+    await userEvent.click(screen.getByRole('button', { name: 'ביטול עריכה' }));
+    expect(updateSettings).not.toHaveBeenCalled();
+    expect(screen.getByText('gemini-2.5-pro')).toBeInTheDocument();
+  });
+});
+
 describe('AiUsagePage - paid fallback settings', () => {
   const startEditing = async () => userEvent.click(await screen.findByRole('button', { name: 'עריכה' }));
 

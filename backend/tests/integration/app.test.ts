@@ -303,7 +303,7 @@ describe('submissions controller - AI review (service-backed routes)', () => {
   });
 
   it('restore-ai-score upserts the AI score into contentScore for an admin', async () => {
-    (submissionsService.restoreAiScore as any).mockResolvedValue({ id: 'gr1', contentScore: 77 });
+    (submissionsService.restoreAiScore as any).mockResolvedValue({ grade: { id: 'gr1', contentScore: 77 }, submission: { id: 'sub1', aiScore: 77 } });
     const res = await request(app)
       .post('/api/submissions/sub1/restore-ai-score')
       .set('Authorization', `Bearer ${adminToken}`);

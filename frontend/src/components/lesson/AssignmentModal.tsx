@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { assignmentsApi } from '@/api/assignments.api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { CheckboxOption } from '@/components/ui/checkbox-option';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useToast } from '@/components/ui/toast';
@@ -176,53 +177,25 @@ export function AssignmentModal({ lessonId, lessonDate, lessonFiles = [], value,
               </>
             )}
           </div>
-          <label className="flex items-start gap-2 text-sm cursor-pointer">
-            <input
-              type="checkbox"
-              checked={optional}
-              onChange={(e) => setOptional(e.target.checked)}
-              className="mt-1 accent-ink"
-            />
-            <span>
-              מטלת רשות
-              <span className="block text-xs text-ink-soft">
-                לא חובה: מי שלא הגישה לא תיחשב כחסרה או מאחרת
-              </span>
-            </span>
-          </label>
-          <label className="flex items-start gap-2 text-sm cursor-pointer">
-            <input
-              type="checkbox"
-              checked={hidden}
-              onChange={(e) => setHidden(e.target.checked)}
-              className="mt-1 accent-ink"
-            />
-            <span>
-              הסתרה מהתלמידות
-              <span className="block text-xs text-ink-soft">
-                {hidden
-                  ? 'המטלה לא תופיע לתלמידות ואי אפשר להגיש אותה, עד שתבטלי את ההסתרה'
-                  : 'המטלה מוצגת לתלמידות'}
-              </span>
-            </span>
-          </label>
+          <CheckboxOption
+            checked={optional}
+            onChange={setOptional}
+            label="מטלת רשות"
+            hint="לא חובה: מי שלא הגישה לא תיחשב כחסרה או מאחרת"
+          />
+          <CheckboxOption
+            checked={hidden}
+            onChange={setHidden}
+            label="הסתרה מהתלמידות"
+            hint="המטלה לא תופיע לתלמידות ואי אפשר להגיש אותה, עד שתבטלי את ההסתרה"
+          />
           <SubmissionTypePicker value={types} onChange={setTypes} />
-          <label className="flex items-start gap-2 text-sm cursor-pointer">
-            <input
-              type="checkbox"
-              checked={aiReviewEnabled}
-              onChange={(e) => setAiReviewEnabled(e.target.checked)}
-              className="mt-1 accent-ink"
-            />
-            <span>
-              לאפשר בדיקת AI למטלה זו
-              <span className="block text-xs text-ink-soft">
-                {aiReviewEnabled
-                  ? 'התלמידות יוכלו לבקש בדיקת AI לעבודה שהגישו'
-                  : 'העבודות ייבדקו רק על ידך - בלי כפתור בדיקת AI'}
-              </span>
-            </span>
-          </label>
+          <CheckboxOption
+            checked={aiReviewEnabled}
+            onChange={setAiReviewEnabled}
+            label="לאפשר בדיקת AI למטלה זו"
+            hint="התלמידות יוכלו לבקש בדיקת AI לעבודה שהגישו. ההנחיות שתכתבי למטה יישלחו ל-AI בעת הבדיקה."
+          />
           {/* The instructions stay in state while AI is off, so ticking it back on restores them. */}
           {aiReviewEnabled && (
             <div className="flex flex-col gap-1">
@@ -234,24 +207,15 @@ export function AssignmentModal({ lessonId, lessonDate, lessonFiles = [], value,
                 rows={3}
                 placeholder="למשל: בדקי שיש שימוש ב-async/await, שהקוד מחולק לפונקציות, ושיש טיפול בשגיאות..."
               />
-              <p className="text-xs text-ink-soft">הנחיות אלו יישלחו ל-AI בעת בדיקת עבודות התלמידות</p>
             </div>
           )}
           {aiReviewEnabled && (
-            <label className="flex items-start gap-2 text-sm cursor-pointer">
-              <input
-                type="checkbox"
-                checked={aiReviewLarge}
-                onChange={(e) => setAiReviewLarge(e.target.checked)}
-                className="mt-1 accent-ink"
-              />
-              <span>
-                תרגיל גדול
-                <span className="block text-xs text-ink-soft">
-                  לפרויקט עם הרבה קבצי קוד או קבצים ארוכים. ה-AI יקרא עד 50 קבצים באורך עד 12,000 תווים כל אחד (במקום 20 קבצים עד 5,000 תווים). במסלול החינמי זו עדיין בקשה אחת; במסלול בתשלום הבדיקה עולה יותר.
-                </span>
-              </span>
-            </label>
+            <CheckboxOption
+              checked={aiReviewLarge}
+              onChange={setAiReviewLarge}
+              label="תרגיל גדול"
+              hint="לפרויקט עם הרבה קבצי קוד או קבצים ארוכים. ה-AI יקרא עד 50 קבצים באורך עד 12,000 תווים כל אחד (במקום 20 קבצים עד 5,000 תווים). במסלול החינמי זו עדיין בקשה אחת; במסלול בתשלום הבדיקה עולה יותר."
+            />
           )}
           {aiReviewEnabled && types.allowGithub && (
             <fieldset className="space-y-2">

@@ -15,7 +15,7 @@ vi.mock('../../src/services/settings.service', () => ({ getAiSettings: vi.fn() }
 import { prisma } from '../../src/config/prisma';
 import * as quota from '../../src/services/gemini-quota';
 import * as settings from '../../src/services/settings.service';
-import { reviewCode, generateQuiz, GeminiError, paidCallCostUsd } from '../../src/services/gemini.service';
+import { reviewCode, generateQuiz, GeminiError, paidCallCostUsd, DEFAULT_MODEL } from '../../src/services/gemini.service';
 
 /** A Gemini 200 response carrying `text` as the single candidate part. */
 function geminiOk(text: string, usage: Record<string, number> = {}) {
@@ -30,8 +30,8 @@ function geminiOk(text: string, usage: Record<string, number> = {}) {
 
 const p = prisma as any;
 const q = quota as any;
-const setPaidFallback = (paidFallback: string) =>
-  (settings.getAiSettings as any).mockResolvedValue({ paidFallback });
+const setPaidFallback = (paidFallback: string, extra: Record<string, unknown> = {}) =>
+  (settings.getAiSettings as any).mockResolvedValue({ paidFallback, model: null, generalInstructions: null, ...extra });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -95,6 +95,49 @@ describe('gemini.service.reviewCode', () => {
     // The teacher's instructions may hold the whole exercise; they decide over a shorter description.
     expect(prompt).toMatch(/מפורטות יותר מתיאור המטלה[^\n]*\nסעיפים 1-5 של התרגיל המלא/);
     expect(body.contents[0].parts[0].text).toContain('העבודה שהוגשה:');
+  });
+});
+
+describe('gemini.service.reviewCode - tone, general instructions and model', () => {
+  const run = async () => {
+    const fetchMock = vi.fn().mockResolvedValue(geminiOk('{"score":80}'));
+    vi.stubGlobal('fetch', fetchMock);
+    p.aiUsageLog.create.mockResolvedValue({});
+    await reviewCode('x', 'T');
+    return {
+      url: fetchMock.mock.calls[0][0] as string,
+      prompt: JSON.parse(fetchMock.mock.calls[0][1].body).system_instruction.parts[0].text as string,
+    };
+  };
+
+  it('always asks for feminine wording from a female teacher to a female student', async () => {
+    const { prompt } = await run();
+    expect(prompt).toContain('מורה (אישה) שבודקת עבודה של תלמידה (אישה)');
+    expect(prompt).toContain('שימי לב');
+    expect(prompt).toContain('שים/י לב');
+  });
+
+  it('adds no general-instructions section when the teacher wrote none', async () => {
+    const { prompt } = await run();
+    expect(prompt).not.toContain('TEACHER_GENERAL_INSTRUCTIONS');
+  });
+
+  it('adds her general instructions fenced, ahead of the fixed answer format', async () => {
+    setPaidFallback('DAILY_QUOTA', { generalInstructions: 'כתבי בקצרה' });
+    const { prompt } = await run();
+    expect(prompt).toContain('<<<TEACHER_GENERAL_INSTRUCTIONS>>>\nכתבי בקצרה\n<<<END_TEACHER_GENERAL_INSTRUCTIONS>>>');
+    expect(prompt.indexOf('כתבי בקצרה')).toBeLessThan(prompt.indexOf('החזירי JSON בלבד'));
+  });
+
+  it('uses the model the teacher chose', async () => {
+    setPaidFallback('DAILY_QUOTA', { model: 'gemini-2.5-pro' });
+    const { url } = await run();
+    expect(url).toContain('/models/gemini-2.5-pro:generateContent');
+  });
+
+  it('uses the default model when she chose none', async () => {
+    const { url } = await run();
+    expect(url).toContain(`/models/${DEFAULT_MODEL}:generateContent`);
   });
 });
 

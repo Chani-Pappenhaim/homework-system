@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bot, HelpCircle, Cpu, DollarSign } from 'lucide-react';
 import { aiUsageApi, type AiPaidFallback, type AiTierUsage, type GeminiQuotaStatus, type StorageUsage } from '@/api/aiUsage.api';
+import { AiModelAndPromptCard } from '@/components/teacher/AiModelAndPromptCard';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { PageHeader } from '@/components/ui/page-header';
@@ -77,6 +78,14 @@ export default function AiUsagePage() {
       {summary?.quota && <GeminiQuotaCard quota={summary.quota} free={summary.free} paid={summary.paid} />}
       {summary?.quota && (
         <AiSettingsCard value={summary.quota.paidFallback ?? 'DAILY_QUOTA'} paidKeyConfigured={summary.quota.paidKeyConfigured} />
+      )}
+
+      {summary?.quota && summary.settings && (
+        <AiModelAndPromptCard
+          settings={summary.settings}
+          freeKeyConfigured={summary.quota.freeKeyConfigured}
+          paidKeyConfigured={summary.quota.paidKeyConfigured}
+        />
       )}
 
       <StorageCard storage={storage} loading={storageLoading} failed={storageError} />

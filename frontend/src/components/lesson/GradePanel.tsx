@@ -13,7 +13,7 @@ import { useToast } from '@/components/ui/toast';
 import { getApiErrorMessage } from '@/lib/errors';
 import { apiFileUrl } from '@/lib/config';
 import { AI_AVAILABILITY_QUERY_KEY, useAiAvailability } from '@/hooks/useAiAvailability';
-import type { AssignmentDTO, ChecklistResult, SubmissionDTO } from '@/types';
+import type { AssignmentDTO, ChecklistResult, GradeDTO, SubmissionDTO } from '@/types';
 
 interface GradeForm {
   submissionScore: string;
@@ -104,6 +104,19 @@ export function GradePanel({ submission, assignment, onDirtyChange, onNext }: {
 
   const invalidateSubmissions = () => qc.invalidateQueries({ queryKey: ['submissions', assignment.id] });
 
+  // Whichever button publishes (or hides) the grade, the same state shows at once:
+  // the grade, and the AI review published with it, until the refetch brings the server's version.
+  const markPublished = (published: boolean, contentScore?: number | null) =>
+    setOverrides((prev) => ({
+      ...prev,
+      ...(local.aiStatus === 'done' ? { aiApproved: published } : {}),
+      grade: {
+        ...(local.grade ?? {}),
+        ...(contentScore !== undefined ? { contentScore } : {}),
+        contentApproved: published,
+      } as GradeDTO,
+    }));
+
   const saveMutation = useMutation({
     mutationFn: async (mode: SaveMode) => {
       await gradesApi.grade(local.id, {
@@ -118,6 +131,7 @@ export function GradePanel({ submission, assignment, onDirtyChange, onNext }: {
     },
     onSuccess: (_, mode) => {
       setBaseline(form);
+      if (mode === 'approve') markPublished(true, form.contentScore ? Number(form.contentScore) : null);
       if (mode === 'allow') setOverrides((prev) => ({ ...prev, changesAllowed: true }));
       invalidateSubmissions();
       toast.success(mode === 'approve' ? 'הציון נשמר ואושר לתלמידה' : mode === 'allow' ? 'המשוב נשמר והתלמידה יכולה לתקן ולהגיש שוב' : 'הציון נשמר בהצלחה');
@@ -129,21 +143,34 @@ export function GradePanel({ submission, assignment, onDirtyChange, onNext }: {
 
   const restoreAiScoreMutation = useMutation({
     mutationFn: () => submissionsApi.restoreAiScore(local.id),
-    onSuccess: () => {
-      // The server now holds the AI score too, so it is not an unsaved change.
-      const contentScore = local.aiScore?.toString() ?? '';
+    onSuccess: (res) => {
+      // The server put the AI's own score and comments back (undoing her edits to them)
+      // and now holds that score as the content score, so it is not an unsaved change.
+      const restored: Partial<SubmissionDTO> = res?.data?.data?.submission ?? {};
+      const aiScore = restored.aiScore ?? local.aiScore;
+      const contentScore = aiScore?.toString() ?? '';
+      setOverrides((prev) => ({
+        ...prev,
+        aiScore: aiScore ?? null,
+        ...('aiVerbalReview' in restored ? { aiVerbalReview: restored.aiVerbalReview } : {}),
+        ...('aiCodeReview' in restored ? { aiCodeReview: restored.aiCodeReview } : {}),
+      }));
+      setAiEdit(null);
       setForm((prev) => ({ ...prev, contentScore }));
       setBaseline((prev) => ({ ...prev, contentScore }));
       invalidateSubmissions();
+      toast.success('ציון ה-AI והערותיו הוחזרו כפי שה-AI כתב');
     },
+    onError: (err) => toast.error(getApiErrorMessage(err, 'ההחזרה לציון ה-AI נכשלה')),
   });
 
   const approveAiMutation = useMutation({
     mutationFn: () => submissionsApi.approveAi(local.id),
     onSuccess: () => {
-      setOverrides((prev) => ({ ...prev, aiApproved: true }));
+      markPublished(true);
       invalidateSubmissions();
     },
+    onError: (err) => toast.error(getApiErrorMessage(err, 'אישור הציון נכשל')),
   });
 
   // Only GitHub, ZIP and Word submissions can be reviewed — the backend says the same.
@@ -207,6 +234,7 @@ export function GradePanel({ submission, assignment, onDirtyChange, onNext }: {
   const unapproveMutation = useMutation({
     mutationFn: () => submissionsApi.unapproveContent(local.id),
     onSuccess: () => {
+      markPublished(false);
       invalidateSubmissions();
       toast.success('הציון הוסתר מהתלמידה');
     },
@@ -241,6 +269,11 @@ export function GradePanel({ submission, assignment, onDirtyChange, onNext }: {
     onError: (e) => toast.error(getApiErrorMessage(e, 'עדכון האיחור נכשל')),
   });
   const [confirmLate, setConfirmLate] = useState(false);
+
+  // One shared state for publishing: while any approve or hide request runs, none of
+  // those buttons can be pressed, and once published none of the approve buttons remain.
+  const published = Boolean(local.grade?.contentApproved);
+  const approvalBusy = saveMutation.isPending || approveAiMutation.isPending || unapproveMutation.isPending;
 
   return (
     <div className="space-y-4">
@@ -307,12 +340,13 @@ export function GradePanel({ submission, assignment, onDirtyChange, onNext }: {
                   <Pencil size={12} /> עריכת ציון והערות AI
                 </Button>
               )}
-              {local.aiApproved ? (
+              {local.aiApproved || published ? (
                 <Badge variant="success"><CheckCircle size={10} className="ml-1" /> אושר לתלמידה</Badge>
               ) : (
                 <Button
                   size="sm" variant="secondary"
                   loading={approveAiMutation.isPending}
+                  disabled={approvalBusy}
                   onClick={() => approveAiMutation.mutate()}
                 >
                   <CheckCircle size={12} /> אשרי ציון AI לתלמידה
@@ -471,7 +505,7 @@ export function GradePanel({ submission, assignment, onDirtyChange, onNext }: {
           <Button
             variant="outline"
             loading={unapproveMutation.isPending}
-            disabled={saveMutation.isPending}
+            disabled={approvalBusy}
             onClick={() => unapproveMutation.mutate()}
           >
             הסתירי את הציון מהתלמידה
@@ -480,7 +514,7 @@ export function GradePanel({ submission, assignment, onDirtyChange, onNext }: {
           <Button
             variant={onNext ? 'outline' : 'default'}
             loading={saving('approve')}
-            disabled={saveMutation.isPending || !form.contentScore}
+            disabled={approvalBusy || !form.contentScore}
             onClick={() => saveMutation.mutate('approve')}
           >
             <CheckCircle size={14} /> שמרי ואשרי לתלמידה

@@ -75,7 +75,10 @@ describe('ai-review worker', () => {
     expect(codeExtraction.fetchGithubCode).toHaveBeenCalledWith('https://github.com/u/r', codeExtraction.DEFAULT_REVIEW_LIMITS, 'HEAD');
     expect(p.submission.update).toHaveBeenCalledWith(expect.objectContaining({
       where: { id: 's1' },
-      data: expect.objectContaining({ aiStatus: 'done', aiScore: 88, aiCodeReview: 'cr' }),
+      data: expect.objectContaining({
+        aiStatus: 'done', aiScore: 88, aiCodeReview: 'cr',
+        aiOriginalScore: 88, aiOriginalCodeReview: 'cr', aiOriginalVerbalReview: 'vr',
+      }),
     }));
   });
 
