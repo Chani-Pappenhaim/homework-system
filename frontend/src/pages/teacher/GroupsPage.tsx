@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { Users, Plus, Eye, Edit, Trash2 } from 'lucide-react';
 import { groupsApi } from '@/api/groups.api';
 import { Card, CardContent } from '@/components/ui/card';
@@ -27,7 +27,6 @@ const ICON_TINT: Record<(typeof ACCENTS)[number], string> = {
 
 export default function GroupsPage() {
   usePageTitle('קבוצות');
-  const navigate = useNavigate();
   const [search, setSearch] = useQueryParam('q');
   const { confirmDialog, deleteGroup, deletingId } = useDeleteGroup();
 
@@ -61,8 +60,11 @@ export default function GroupsPage() {
             {groups.length > 0 && (
               <SearchField value={search} onChange={setSearch} placeholder="חיפוש קבוצה" className="bg-ground/60 sm:w-56" />
             )}
-            <Button variant="clay" onClick={() => navigate('/teacher/groups/new')}>
-              <Plus size={15} /> קבוצה חדשה
+            <Button variant="clay" asChild>
+              <Link to="/teacher/groups/new">
+                <Plus size={15} /> קבוצה חדשה
+            
+              </Link>
             </Button>
           </div>
         }
@@ -93,11 +95,17 @@ export default function GroupsPage() {
                 <div className="flex items-center justify-between border-t border-dashed border-rule/25 pt-2">
                   <p className="font-sans text-[11px] text-ink/70">{g.studentCount} תלמידות</p>
                   <div className="flex items-center gap-1">
-                    <Button size="sm" variant="outline" onClick={() => navigate(`/teacher/groups/${g.id}`)}>
-                      <Eye size={12} /> צפייה
+                    <Button size="sm" variant="outline" asChild>
+                      <Link to={`/teacher/groups/${g.id}`}>
+                        <Eye size={12} /> צפייה
+                    
+                      </Link>
                     </Button>
-                    <Button size="sm" variant="outline" onClick={() => navigate(`/teacher/groups/${g.id}/edit`)}>
-                      <Edit size={12} /> עריכה
+                    <Button size="sm" variant="outline" asChild>
+                      <Link to={`/teacher/groups/${g.id}/edit`}>
+                        <Edit size={12} /> עריכה
+                    
+                      </Link>
                     </Button>
                     <Button
                       size="sm"

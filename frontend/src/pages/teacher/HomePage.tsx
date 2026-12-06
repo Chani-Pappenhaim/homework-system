@@ -1,7 +1,7 @@
 import { MarkdownRenderer } from '@/components/ui/markdown-renderer';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { Pencil, Sparkles, Users } from 'lucide-react';
 import useAuthStore from '@/store/authStore';
 import { groupsApi } from '@/api/groups.api';
@@ -48,7 +48,6 @@ function rowStatus(r: ReportRow): { variant: PillVariant; label: string } {
 export default function TeacherHomePage() {
   const user = useAuthStore((s) => s.user);
   const [search] = useQueryParam('q');
-  const navigate = useNavigate();
   // How many review-queue rows are shown; each click on "show more" adds another page.
   const [shownCount, setShownCount] = useState(QUEUE_PAGE_SIZE);
 
@@ -120,10 +119,10 @@ export default function TeacherHomePage() {
         <h1 className="font-display text-2xl font-bold text-ink">שלום, {firstName}!</h1>
         <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-5">
           {kpis.map((k) => (
-            <button key={k.label} onClick={() => navigate(k.to)} title={'title' in k ? k.title : undefined} className="text-right">
+            <Link to={k.to} key={k.label} title={'title' in k ? k.title : undefined} className="text-right">
               <div className="label mb-1">{k.label}</div>
               <div className={cn('font-display text-2xl font-bold tabular', `text-${k.accent}`)}>{k.value}</div>
-            </button>
+            </Link>
           ))}
         </div>
       </section>
@@ -142,9 +141,8 @@ export default function TeacherHomePage() {
               </div>
             ) : (
               studentMatches.map((s) => (
-                <button
+                <Link to={`/teacher/students/${s.id}`}
                   key={s.id}
-                  onClick={() => navigate(`/teacher/students/${s.id}`)}
                   className="flex w-full items-center gap-3 border-b border-rule/60 px-4 py-2.5 text-right transition-colors hover:bg-butter/10"
                 >
                   <span className="grid size-8 shrink-0 place-items-center rounded-full bg-indigo/12 text-xs font-semibold text-indigo">
@@ -156,7 +154,7 @@ export default function TeacherHomePage() {
                       <span dir="ltr">{s.email}</span>{s.groupNames.length > 0 && ` · ${s.groupNames.join(', ')}`}
                     </div>
                   </div>
-                </button>
+                </Link>
               ))
             )}
           </div>
@@ -200,12 +198,11 @@ export default function TeacherHomePage() {
                     {r.submissionScore != null && (
                       <span className="w-8 text-left font-display text-base font-bold tabular text-clay">{r.submissionScore}</span>
                     )}
-                    <button
-                      onClick={() => navigate(submissionPath(r.lessonId, r.assignmentId, r.submissionId))}
+                    <Link to={submissionPath(r.lessonId, r.assignmentId, r.submissionId)}
                       className="rounded-input border border-rule px-2.5 py-1 text-xs font-semibold text-ink transition-colors hover:bg-ground"
                     >
                       סקירה
-                    </button>
+                    </Link>
                   </div>
                 );
               })

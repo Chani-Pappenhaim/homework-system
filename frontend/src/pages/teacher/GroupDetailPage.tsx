@@ -59,8 +59,11 @@ export default function GroupDetailPage() {
           </div>
         </div>
           <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => navigate(`/teacher/groups/${id}/edit`)}>
-              <Edit size={13} /> ערוך קבוצה
+            <Button variant="outline" size="sm" asChild>
+              <Link to={`/teacher/groups/${id}/edit`}>
+                <Edit size={13} /> ערוך קבוצה
+            
+              </Link>
             </Button>
             <Button
               variant="destructive"
@@ -105,8 +108,11 @@ export default function GroupDetailPage() {
               <h2 className="font-display text-base font-bold flex items-center gap-1.5">
                 <BookOpen size={15} className="text-clay" /> קורסים ({group.courses.length})
               </h2>
-              <Button size="sm" variant="secondary" onClick={() => navigate(`/teacher/courses/new?groupId=${id}`)}>
-                <Plus size={13} /> קורס לקבוצה
+              <Button size="sm" variant="secondary" asChild>
+                <Link to={`/teacher/courses/new?groupId=${id}`}>
+                  <Plus size={13} /> קורס לקבוצה
+              
+                </Link>
               </Button>
             </div>
           </CardHeader>
@@ -117,8 +123,7 @@ export default function GroupDetailPage() {
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {group.courses.map((c) => (
                   <div key={c.id} className="lift rounded-lg border border-rule bg-sheet px-4 py-3 shadow-soft">
-                    <button
-                      onClick={() => navigate(`/teacher/courses/${c.id}`)}
+                    <Link to={`/teacher/courses/${c.id}`}
                       onMouseEnter={() => qc.prefetchQuery({ queryKey: ['course', c.id], queryFn: () => coursesApi.get(c.id) })}
                       onFocus={() => qc.prefetchQuery({ queryKey: ['course', c.id], queryFn: () => coursesApi.get(c.id) })}
                       className="flex w-full items-center gap-2 text-right transition-colors hover:text-clay"
@@ -126,7 +131,7 @@ export default function GroupDetailPage() {
                       <BookOpen size={16} className="shrink-0 text-ink" />
                       <span className="text-sm font-medium text-ink truncate">{c.name}</span>
                       {c.hidden && <Badge variant="warning"><Lock size={10} className="ml-1" /> מוסתר</Badge>}
-                    </button>
+                    </Link>
                     <div className="mt-2 flex items-center justify-between border-t border-dashed border-rule/25 pt-2">
                       <p className="font-sans text-[11px] text-ink/70">{c.lessonCount} שיעורים</p>
                       <Button
@@ -166,10 +171,11 @@ export default function GroupDetailPage() {
                 <Button
                   size="sm"
                   variant="outline"
-                  className="shrink-0"
-                  onClick={() => navigate(`/teacher/reports?groupId=${id}&studentId=${s.id}`)}
-                >
-                  <ClipboardList size={12} /> הגשות
+                  className="shrink-0" asChild>
+                  <Link to={`/teacher/reports?groupId=${id}&studentId=${s.id}`}>
+                    <ClipboardList size={12} /> הגשות
+                
+                  </Link>
                 </Button>
               </div>
             ))}

@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { SearchField } from '@/components/ui/search-field';
 import { useQueryParam } from '@/hooks/useQueryParam';
 import { coursesApi } from '@/api/courses.api';
@@ -25,7 +25,6 @@ const ACCENT_CLASSES: Record<(typeof CARD_ACCENTS)[number], { bar: string; text:
 
 export default function StudentCoursesPage() {
   usePageTitle('הקורסים שלי');
-  const navigate = useNavigate();
   const qc = useQueryClient();
   function prefetchCourse(courseId: string) {
     qc.prefetchQuery({ queryKey: ['course', courseId], queryFn: () => coursesApi.get(courseId) });
@@ -63,9 +62,8 @@ export default function StudentCoursesPage() {
             const accent = CARD_ACCENTS[i % CARD_ACCENTS.length];
             const tape = TAPES[i % TAPES.length];
             return (
-              <button
-                key={c.id}
-                onClick={() => navigate(`/student/courses/${c.id}`)}
+              <Link
+                key={c.id} to={`/student/courses/${c.id}`}
                 onMouseEnter={() => prefetchCourse(c.id)}
                 onFocus={() => prefetchCourse(c.id)}
                 className="sheet lift relative overflow-hidden p-0 text-right"
@@ -100,7 +98,7 @@ export default function StudentCoursesPage() {
                     </div>
                   </div>
                 </div>
-              </button>
+              </Link>
             );
           })}
         </div>

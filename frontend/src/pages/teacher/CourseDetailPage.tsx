@@ -1,6 +1,6 @@
 import { toExternalUrl, todayISO, cn } from '@/lib/utils';
 import { lessonPath, type CoursePageProps } from '@/components/lesson/LessonRoute';
-import { useParams, useNavigate } from 'react-router-dom';
+import { Link, useParams, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Edit, ExternalLink, Plus, Trash2, ClipboardCheck, ArrowUpDown, BookOpen, Users, Paperclip, CalendarCheck, FileSpreadsheet } from 'lucide-react';
 import { AssignmentsImportDialog } from '@/components/lesson/AssignmentsImportDialog';
@@ -117,14 +117,20 @@ export default function CourseDetailPage(props: Partial<CoursePageProps>) {
               <p className="text-ink/70 text-sm mt-0.5">{course.groupName || course.year}</p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <Button variant="outline" size="sm" onClick={() => navigate(`/teacher/reports?courseId=${id}`)}>
-                <ClipboardCheck size={13} /> בדיקת הגשות
+              <Button variant="outline" size="sm" asChild>
+                <Link to={`/teacher/reports?courseId=${id}`}>
+                  <ClipboardCheck size={13} /> בדיקת הגשות
+              
+                </Link>
               </Button>
               <Button variant="outline" size="sm" onClick={() => setImportOpen(true)}>
                 <FileSpreadsheet size={13} /> ייבוא מטלות
               </Button>
-              <Button variant="outline" size="sm" onClick={() => navigate(`/teacher/courses/${courseSlug}/edit`)}>
-                <Edit size={13} /> ערוך קורס
+              <Button variant="outline" size="sm" asChild>
+                <Link to={`/teacher/courses/${courseSlug}/edit`}>
+                  <Edit size={13} /> ערוך קורס
+              
+                </Link>
               </Button>
               <Button
                 variant="destructive"
@@ -195,7 +201,7 @@ export default function CourseDetailPage(props: Partial<CoursePageProps>) {
                 key={l.id}
                 lesson={l}
                 number={i + 1}
-                onClick={() => navigate(lessonPath('teacher', courseSlug!, i + 1, l.topic))}
+                to={lessonPath('teacher', courseSlug!, i + 1, l.topic)}
                 onMouseEnter={() => qc.prefetchQuery({ queryKey: ['lesson', l.id], queryFn: () => lessonsApi.get(l.id) })}
                 onFocus={() => qc.prefetchQuery({ queryKey: ['lesson', l.id], queryFn: () => lessonsApi.get(l.id) })}
                 className="lift hover:bg-butter/10"
@@ -247,8 +253,11 @@ export default function CourseDetailPage(props: Partial<CoursePageProps>) {
         <Card>
           <CardContent className="flex items-center justify-between gap-3 text-sm text-ink/60">
             עדיין אין לקורס חומרי עזר או קישורים.
-            <Button variant="outline" size="sm" onClick={() => navigate(`/teacher/courses/${courseSlug}/edit`)}>
-              <Plus size={13} /> הוספה
+            <Button variant="outline" size="sm" asChild>
+              <Link to={`/teacher/courses/${courseSlug}/edit`}>
+                <Plus size={13} /> הוספה
+            
+              </Link>
             </Button>
           </CardContent>
         </Card>

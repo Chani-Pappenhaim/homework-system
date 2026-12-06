@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { Download, ClipboardCheck, Upload } from 'lucide-react';
 import { gradesApi } from '@/api/grades.api';
@@ -37,7 +37,6 @@ export function distinctLabels<T>(items: T[], name: (item: T) => string, detail:
 
 export default function ReportsPage() {
   usePageTitle('דוחות');
-  const navigate = useNavigate();
   // The filters live in the address: deep-linked from a course page ("בדיקה" there
   // jumps straight to that course's reports) and from a group's student list
   // ("הגשות" there opens one student's submissions), and kept when coming back.
@@ -265,10 +264,11 @@ export default function ReportsPage() {
                     <td className="px-4 py-3">
                       <Button
                         size="sm"
-                        variant="outline"
-                        onClick={() => navigate(submissionPath(r.lessonId, r.assignmentId, r.submissionId))}
-                      >
-                        <ClipboardCheck size={12} /> בדיקה
+                        variant="outline" asChild>
+                        <Link to={submissionPath(r.lessonId, r.assignmentId, r.submissionId)}>
+                          <ClipboardCheck size={12} /> בדיקה
+                      
+                        </Link>
                       </Button>
                     </td>
                   </tr>

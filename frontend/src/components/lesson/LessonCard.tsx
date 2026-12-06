@@ -1,4 +1,5 @@
-import type { HTMLAttributes, ReactNode } from 'react';
+import type { ElementType, HTMLAttributes, ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { Lock } from 'lucide-react';
 import { cn, formatDate, formatHebrewDate, formatWeekday } from '@/lib/utils';
 
@@ -12,18 +13,22 @@ export type LessonCardLesson = {
 
 /**
  * A lesson tile in the teacher's course page — the same tile whether the
- * lessons are being browsed or reordered. `as` picks the wrapping element
- * (a button to open the lesson, a list item while reordering); `children`
- * adds controls under the details.
+ * lessons are being browsed or reordered. `to` renders the tile as a real
+ * link (so it can be opened in a new tab); otherwise `as` picks the wrapping
+ * element (a button, or a list item while reordering). `children` adds
+ * controls under the details.
  */
-export function LessonCard({ lesson, number, as: Tag = 'button', className, children, ...rest }: {
+export function LessonCard({ lesson, number, as, to, className, children, ...rest }: {
   lesson: LessonCardLesson;
   number: number;
   as?: 'button' | 'li';
+  to?: string;
   children?: ReactNode;
 } & HTMLAttributes<HTMLElement>) {
+  const Tag: ElementType = to ? Link : (as ?? 'button');
   return (
     <Tag
+      {...(to ? { to } : {})}
       title={lesson.topic}
       className={cn(
         'flex w-36 flex-col items-center gap-1.5 rounded-lg border border-rule p-3 text-center shadow-soft transition-colors',
