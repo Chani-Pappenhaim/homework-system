@@ -220,8 +220,8 @@ export async function updateAiReview(req: Request, res: Response) {
 
 export async function restoreAiScore(req: Request, res: Response) {
   try {
-    const grade = await submissionsService.restoreAiScore(req.params.id as string, req.user!.userId);
-    res.json({ success: true, data: { grade } });
+    const { grade, submission } = await submissionsService.restoreAiScore(req.params.id as string, req.user!.userId);
+    res.json({ success: true, data: { grade, submission } });
   } catch (err: any) {
     sendError(res, err);
   }

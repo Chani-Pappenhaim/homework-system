@@ -157,6 +157,7 @@ async function writeSubmission(
       data: {
         fileUrl, fileName, githubUrl, notes, checklist, submittedAt: new Date(), isLate, changesAllowed: false,
         aiStatus: 'none', aiScore: null, aiCodeReview: null, aiVerbalReview: null, aiApproved: false, aiError: null,
+        aiOriginalScore: null, aiOriginalCodeReview: null, aiOriginalVerbalReview: null,
       },
     });
   } else {

@@ -93,6 +93,8 @@ export async function rerunAiReview(submissionId: string) {
 export async function approveAiReview(submissionId: string, gradedById: string) {
   const submission = await prisma.submission.findUnique({ where: { id: submissionId }, include: { grade: true } });
   if (!submission) throw new AppError('Submission not found', 'ההגשה לא נמצאה', 404);
+  // A second click, or a second tab, has nothing left to approve.
+  if (submission.aiApproved && submission.grade?.contentApproved) return submission;
   // Also publishes the content score, matching the previous single-flag
   // behavior (aiApproved used to gate both the AI fields and contentScore).
   // A content score the teacher never set takes the AI's, so approving the AI
@@ -114,6 +116,8 @@ export async function approveAiReview(submissionId: string, gradedById: string) 
 /**
  * Approves and publishes the content score to the student for ANY submission,
  * not just ones that went through AI review — sends a notification email.
+ * A finished AI review is published with it, so approving from the grade form
+ * and approving the AI score end in the same state.
  */
 export async function approveContentScore(submissionId: string, gradedById?: string) {
   const submission = await prisma.submission.findUnique({
@@ -125,13 +129,20 @@ export async function approveContentScore(submissionId: string, gradedById?: str
     throw new AppError('No content score to approve', 'אין ציון תוכן לאשר', 400);
   }
 
+  // The first approval is claimed in one conditional write, so two quick clicks
+  // (or two tabs) cannot both mail the student.
+  const claimed = await prisma.grade.updateMany({ where: { submissionId, contentApproved: false }, data: { contentApproved: true } });
   const grade = await prisma.grade.update({
     where: { submissionId },
     data: { contentApproved: true, ...(gradedById && { gradedById, gradedAt: new Date() }) },
   });
 
+  if (submission.aiStatus === 'done' && !submission.aiApproved) {
+    await prisma.submission.update({ where: { id: submissionId }, data: { aiApproved: true } });
+  }
+
   // Approving again (to save an edit) must not mail the student a second time.
-  if (!submission.grade.contentApproved) {
+  if (claimed.count > 0) {
     await enqueueStudentEmail('grade-approved', {
       submissionId,
       studentEmail: submission.student.email,
@@ -144,10 +155,11 @@ export async function approveContentScore(submissionId: string, gradedById?: str
   return grade;
 }
 
-/** Takes a published content score back to hidden from the student; the score itself stays. */
+/** Takes a published content score (and the AI score published with it) back to hidden from the student; the scores themselves stay. */
 export async function unapproveContentScore(submissionId: string) {
   const updated = await prisma.grade.updateMany({ where: { submissionId }, data: { contentApproved: false } });
   if (updated.count === 0) throw new AppError('Grade not found', 'אין ציון להסתרה', 404);
+  await prisma.submission.updateMany({ where: { id: submissionId }, data: { aiApproved: false } });
 }
 
 /** Best-effort bulk approve — submissions without a content score are skipped, not failed. */
@@ -164,19 +176,36 @@ export async function bulkApproveContentScore(submissionIds: string[], gradedByI
   return { approved, skipped: submissionIds.length - approved };
 }
 
-// Restores the grade's content score to the AI's score without a new AI
-// request, since aiScore stays on the submission even after being overridden.
+/**
+ * Puts the AI review back exactly as the AI wrote it - its score and comments,
+ * which the teacher may have edited - and sets the grade's content score to that
+ * score, without a new AI request. Reviews made before the original was kept
+ * fall back to the review as it stands now.
+ */
 export async function restoreAiScore(submissionId: string, gradedById: string) {
   const submission = await prisma.submission.findUnique({ where: { id: submissionId } });
   if (!submission) throw new AppError('Submission not found', 'ההגשה לא נמצאה', 404);
-  if (submission.aiScore == null) {
+  const hasOriginal = submission.aiOriginalScore != null;
+  const score = hasOriginal ? submission.aiOriginalScore : submission.aiScore;
+  if (score == null) {
     throw new AppError('No AI score for this submission', 'אין ציון AI להגשה זו', 400);
   }
-  return prisma.grade.upsert({
+  const grade = await prisma.grade.upsert({
     where: { submissionId: submission.id },
-    create: { submissionId: submission.id, gradedById, contentScore: submission.aiScore },
-    update: { contentScore: submission.aiScore, gradedAt: new Date(), gradedById },
+    create: { submissionId: submission.id, gradedById, contentScore: score },
+    update: { contentScore: score, gradedAt: new Date(), gradedById },
   });
+  const restored = hasOriginal
+    ? await prisma.submission.update({
+        where: { id: submission.id },
+        data: {
+          aiScore: score,
+          aiVerbalReview: submission.aiOriginalVerbalReview,
+          aiCodeReview: submission.aiOriginalCodeReview,
+        },
+      })
+    : submission;
+  return { grade, submission: restored };
 }
 
 type AiReviewEdit = { aiScore?: unknown; aiVerbalReview?: unknown; aiCodeReview?: unknown };

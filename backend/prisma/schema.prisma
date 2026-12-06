@@ -272,6 +272,10 @@ model Submission {
   aiScore        Float?
   aiCodeReview   String?
   aiVerbalReview String?
+  // The review exactly as the AI wrote it, kept when the teacher edits aiScore/aiCodeReview/aiVerbalReview so she can go back to it.
+  aiOriginalScore          Float?
+  aiOriginalCodeReview     String?
+  aiOriginalVerbalReview   String?
   aiApproved     Boolean    @default(false)
   aiReviewCount  Int        @default(0)
   aiExtraAllowed Boolean    @default(false)
@@ -331,6 +335,10 @@ enum AiPaidFallback {
 model AppSettings {
   id                String         @id @default("app")
   aiPaidFallback    AiPaidFallback @default(DAILY_QUOTA)
+  // The Gemini model id the teacher chose; null = GEMINI_MODEL from the environment, else the built-in default.
+  aiModel           String?
+  // Free-text rules the teacher added for every AI review (tone, wording, ...); null = none.
+  aiGeneralInstructions String?
   // The name the students' emails come from; null = BREVO_SENDER_NAME.
   emailSenderName   String?
   // The site's name (the brand and the teacher's line) as the teacher set it; null = the defaults in settings.service.

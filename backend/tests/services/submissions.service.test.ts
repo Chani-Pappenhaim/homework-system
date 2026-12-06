@@ -61,6 +61,7 @@ import {
   setSubmissionChangesAllowed,
   approveAiReview,
   updateAiReview,
+  restoreAiScore,
 } from '../../src/services/submissions.service';
 
 process.env.CLOUDINARY_CLOUD_NAME = 'our-cloud';
@@ -804,6 +805,64 @@ describe('submissions.service.approveAiReview', () => {
   it('throws 404 for a missing submission', async () => {
     p.submission.findUnique.mockResolvedValue(null);
     await expect(approveAiReview('nope', 't1')).rejects.toMatchObject({ status: 404 });
+    expect(p.grade.upsert).not.toHaveBeenCalled();
+  });
+});
+
+describe('submissions.service.approveAiReview - repeated approval', () => {
+  it('does nothing when the review and the grade are both approved already', async () => {
+    p.submission.findUnique.mockResolvedValue({ id: 's1', aiScore: 88, aiApproved: true, grade: { contentApproved: true } });
+    await approveAiReview('s1', 't1');
+    expect(p.grade.upsert).not.toHaveBeenCalled();
+    expect(p.submission.update).not.toHaveBeenCalled();
+  });
+
+  it('still approves when only the grade was approved', async () => {
+    p.submission.findUnique.mockResolvedValue({ id: 's1', aiScore: 88, aiApproved: false, grade: { contentScore: 70, contentApproved: true } });
+    await approveAiReview('s1', 't1');
+    expect(p.submission.update).toHaveBeenCalledWith({ where: { id: 's1' }, data: { aiApproved: true } });
+  });
+});
+
+describe('submissions.service.restoreAiScore', () => {
+  const edited = {
+    id: 's1', aiScore: 60, aiVerbalReview: 'edited', aiCodeReview: 'edited code',
+    aiOriginalScore: 88, aiOriginalVerbalReview: 'original', aiOriginalCodeReview: 'original code',
+  };
+
+  it('brings back the AI score and comments as the AI wrote them, after the teacher edited them', async () => {
+    p.submission.findUnique.mockResolvedValue(edited);
+    p.grade.upsert.mockResolvedValue({ contentScore: 88 });
+    p.submission.update.mockResolvedValue({ ...edited, aiScore: 88 });
+    await restoreAiScore('s1', 't1');
+    expect(p.submission.update).toHaveBeenCalledWith({
+      where: { id: 's1' }, data: { aiScore: 88, aiVerbalReview: 'original', aiCodeReview: 'original code' },
+    });
+    const call = p.grade.upsert.mock.calls[0][0];
+    expect(call.update).toMatchObject({ contentScore: 88, gradedById: 't1' });
+    expect(call.create).toMatchObject({ contentScore: 88 });
+  });
+
+  it('sets the content score to the original AI score even when the teacher edited the grade', async () => {
+    p.submission.findUnique.mockResolvedValue({ ...edited, aiScore: 88 });
+    p.grade.upsert.mockResolvedValue({ contentScore: 88 });
+    p.submission.update.mockResolvedValue({});
+    expect((await restoreAiScore('s1', 't1')).grade).toEqual({ contentScore: 88 });
+  });
+
+  it('falls back to the current AI score for a review saved before originals were kept', async () => {
+    p.submission.findUnique.mockResolvedValue({ id: 's1', aiScore: 75, aiOriginalScore: null });
+    p.grade.upsert.mockResolvedValue({ contentScore: 75 });
+    await restoreAiScore('s1', 't1');
+    expect(p.grade.upsert.mock.calls[0][0].update).toMatchObject({ contentScore: 75 });
+    expect(p.submission.update).not.toHaveBeenCalled();
+  });
+
+  it('refuses when there is no AI score at all, and for a missing submission', async () => {
+    p.submission.findUnique.mockResolvedValueOnce({ id: 's1', aiScore: null, aiOriginalScore: null });
+    await expect(restoreAiScore('s1', 't1')).rejects.toMatchObject({ status: 400 });
+    p.submission.findUnique.mockResolvedValueOnce(null);
+    await expect(restoreAiScore('nope', 't1')).rejects.toMatchObject({ status: 404 });
     expect(p.grade.upsert).not.toHaveBeenCalled();
   });
 });
