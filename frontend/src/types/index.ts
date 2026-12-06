@@ -368,6 +368,8 @@ export interface ReactionDTO {
   count: number;
   mine: boolean;
   names: string[];
+  /** New to the viewer: she has not opened the conversation since it arrived. */
+  unseen: boolean;
 }
 
 export interface MessageEntryDTO {
@@ -416,6 +418,8 @@ export interface MessageDetailDTO extends ThreadHeaderDTO {
   replyCount: number;
   unread: boolean;
   entries: MessageEntryDTO[];
+  /** For a late-submission request, as the teacher sees it: what to open, and the student's submission if she made one. */
+  assignment?: { id: string; title: string; lessonId: string; submissionId: string | null } | null;
 }
 
 export interface StudentSummary {

@@ -15,6 +15,8 @@ type Role = 'ADMIN' | 'STUDENT';
 export interface ReactionRow {
   emoji: string;
   reactor: { id: string; name: string; role: Role };
+  /** False while the author of the entry has not yet opened the thread since this reaction arrived. */
+  seenByAuthor?: boolean;
 }
 
 export interface EntryRow {
@@ -49,6 +51,8 @@ export interface ReactionDTO {
   count: number;
   mine: boolean;
   names: string[];
+  /** Someone else put it on an entry of the viewer's and she has not opened the thread since. */
+  unseen: boolean;
 }
 
 export interface EntryDTO {
@@ -83,6 +87,7 @@ export function aggregateReactions(viewer: Viewer, audience: ThreadAudience, row
         emoji,
         count: ofEmoji.length,
         mine: ofEmoji.some((r) => r.reactor.id === viewer.userId),
+        unseen: ofEmoji.some((r) => r.seenByAuthor === false),
         names: ofEmoji.map((r) =>
           r.reactor.id === viewer.userId ? 'אני' : r.reactor.role === 'ADMIN' ? 'המורה' : r.reactor.name),
       };

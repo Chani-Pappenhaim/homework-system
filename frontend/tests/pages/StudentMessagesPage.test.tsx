@@ -250,6 +250,8 @@ describe('StudentMessagesPage', () => {
       await userEvent.type(await screen.findByPlaceholderText('כתבי תגובה למורה…'), 'תודה');
       await userEvent.click(screen.getByRole('button', { name: 'שלחי' }));
       await waitFor(() => expect(studentReply).toHaveBeenCalledWith('m2', 'תודה', {}));
+      // A sent reply closes the conversation.
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
       expect(screen.queryByRole('radiogroup', { name: 'למי התגובה' })).not.toBeInTheDocument();
     }, 15000);
 

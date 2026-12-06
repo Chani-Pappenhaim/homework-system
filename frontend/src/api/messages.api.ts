@@ -33,7 +33,8 @@ export const messagesApi = {
   /** One thread for the whole group: visible to every student, or as hidden copies. */
   sendToGroup: (groupId: string, content: string, audience: Exclude<ThreadAudience, 'DIRECT'>, subject?: string) =>
     api.post<Wrapped<{ id: string; sent: number }>>('/messages/teacher/group', { groupId, content, audience, subject }),
-  getAll: () => api.get<Wrapped<{ messages: MessageDTO[] }>>('/messages'),
+  getAll: (search?: string) =>
+    api.get<Wrapped<{ messages: MessageDTO[] }>>('/messages', { params: search ? { search } : undefined }),
   getMine: () => api.get<Wrapped<{ messages: MessageDTO[] }>>('/messages/mine'),
   getThread: (id: string) => api.get<Wrapped<{ message: MessageDetailDTO }>>(`/messages/${id}`),
   getUnreadCount: () => api.get<Wrapped<{ count: number }>>('/messages/unread-count'),

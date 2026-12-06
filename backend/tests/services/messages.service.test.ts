@@ -10,6 +10,8 @@ vi.mock('../../src/config/prisma', () => ({
     threadParticipant: { findMany: vi.fn(), updateMany: vi.fn() },
     entryReaction: { findUnique: vi.fn(), findMany: vi.fn(), create: vi.fn(), delete: vi.fn(), updateMany: vi.fn(), count: vi.fn() },
     group: { findUnique: vi.fn() },
+    assignment: { findUnique: vi.fn() },
+    submission: { findUnique: vi.fn() },
   },
 }));
 vi.mock('../../src/infrastructure/queues/enqueue-email', () => ({ enqueueEmail: vi.fn() }));
@@ -28,7 +30,7 @@ import {
   sendMessage, sendTeacherMessage, sendGroupMessage, replyMessage, studentReplyMessage, startThread,
   MAX_MESSAGE_LENGTH, MAX_SUBJECT_LENGTH, threadSubject, getAllMessages, getMyMessages, getThread,
   markMineUnread, markUnread, markRead, getUnreadCount, markMineRead, getUnreadReplyCount, deleteMyMessage, deleteMessage,
-  deleteLastTeacherEntry, toggleReaction,
+  deleteLastTeacherEntry, toggleReaction, threadSearchWhere, MAX_SEARCH_LENGTH,
 } from '../../src/services/messages.service';
 
 const p = prisma as any;
@@ -233,6 +235,35 @@ describe('inbox lists', () => {
     expect((await getMyMessages('s1')).map((m: any) => m.id)).toEqual(['old-replied', 'new-quiet']);
   });
 
+  it('lists unread threads first for the teacher, each group newest first', async () => {
+    p.messageThread.findMany.mockResolvedValue([
+      summaryThread('read-new', at(1), at(20)),
+      summaryThread('unread-old', at(1), at(5)),
+      summaryThread('unread-new', at(1), at(10)),
+      summaryThread('read-old', at(1), at(3)),
+    ]);
+    const count = (id: string, n: number) => ({ threadId: id, _count: { _all: n }, _max: { createdAt: at(5) } });
+    p.messageEntry.groupBy
+      .mockResolvedValueOnce([count('read-new', 1), count('unread-old', 1), count('unread-new', 1), count('read-old', 1)])
+      .mockResolvedValueOnce([count('unread-old', 1), count('unread-new', 1)]);
+    expect((await getAllMessages('t1')).map((m: any) => m.id)).toEqual(['unread-new', 'unread-old', 'read-new', 'read-old']);
+  });
+
+  it('lists unread threads first for a student, including one unread only through a reaction', async () => {
+    const read = { studentId: 's1', lastReadAt: at(30), hiddenAt: null };
+    p.messageThread.findMany.mockResolvedValue([
+      summaryThread('read-new', at(1), at(20), { participants: [read] }),
+      summaryThread('reacted-old', at(1), at(4), { participants: [read] }),
+      summaryThread('unread-mid', at(1), at(10), { participants: [{ ...read, lastReadAt: at(2) }] }),
+    ]);
+    p.messageEntry.groupBy.mockResolvedValueOnce([]).mockResolvedValueOnce([
+      { threadId: 'read-new', _count: { _all: 1 }, _max: { createdAt: at(20) } },
+      { threadId: 'unread-mid', _count: { _all: 1 }, _max: { createdAt: at(10) } },
+    ]);
+    p.entryReaction.findMany.mockResolvedValue([{ entry: { threadId: 'reacted-old' } }]);
+    expect((await getMyMessages('s1')).map((m: any) => m.id)).toEqual(['unread-mid', 'reacted-old', 'read-new']);
+  });
+
   it('counts replies per thread from the grouped query, not from loaded entries', async () => {
     p.messageThread.findMany.mockResolvedValue([summaryThread('a', at(1), at(2)), summaryThread('b', at(3), at(3))]);
     p.messageEntry.groupBy
@@ -291,6 +322,79 @@ describe('inbox lists', () => {
       .mockResolvedValueOnce([{ threadId: 'a', _count: { _all: 2 }, _max: { createdAt: at(2) } }]);
     const [row]: any[] = await getAllMessages('t1');
     expect(row).toMatchObject({ unreadCount: 2, unread: true, replyCount: 2 });
+  });
+});
+
+describe('searching the inbox', () => {
+  it('matches message text, subject, student name or email, and group name, ignoring case', () => {
+    const where: any = threadSearchWhere('  דנה ');
+    const contains = { contains: 'דנה', mode: 'insensitive' };
+    expect(where.OR).toEqual([
+      { subject: contains },
+      { entries: { some: { content: contains } } },
+      { group: { is: { OR: [{ name: contains }, { seminar: contains }] } } },
+      { participants: { some: { student: { OR: [{ name: contains }, { email: contains }] } } } },
+    ]);
+  });
+
+  it('does not filter on an empty, blank or non-text search', () => {
+    expect(threadSearchWhere('')).toEqual({});
+    expect(threadSearchWhere('   ')).toEqual({});
+    expect(threadSearchWhere(undefined)).toEqual({});
+    expect(threadSearchWhere(['x'])).toEqual({});
+  });
+
+  it('caps the length of the search text', () => {
+    const where: any = threadSearchWhere('x'.repeat(MAX_SEARCH_LENGTH + 50));
+    expect(where.OR[0].subject.contains).toHaveLength(MAX_SEARCH_LENGTH);
+  });
+
+  it('applies the search to the teacher inbox query', async () => {
+    p.messageThread.findMany.mockResolvedValue([]);
+    p.messageEntry.groupBy.mockResolvedValue([]);
+    await getAllMessages('t1', 'שלום');
+    expect(p.messageThread.findMany.mock.calls[0][0].where).toEqual(threadSearchWhere('שלום'));
+    await getAllMessages('t1');
+    expect(p.messageThread.findMany.mock.calls[1][0].where).toEqual({});
+  });
+});
+
+describe('late-submission request target', () => {
+  const lateThread = (ids: string[]) => threadOf('DIRECT', ids, {
+    assignmentId: 'a1',
+    entries: [{ id: 'e1', authorId: 's1', author: null, privateToStudentId: null, content: 'c', readByTeacher: false, createdAt: at(1), reactions: [] }],
+  });
+
+  it('points the teacher to the student submission when she already made one', async () => {
+    p.messageThread.findUnique.mockResolvedValue(lateThread(['s1']));
+    p.assignment.findUnique.mockResolvedValue({ id: 'a1', title: 'תרגיל', lessonId: 'l1' });
+    p.submission.findUnique.mockResolvedValue({ id: 'sub1' });
+    const detail: any = await getThread(T, 'th1');
+    expect(detail.assignment).toEqual({ id: 'a1', title: 'תרגיל', lessonId: 'l1', submissionId: 'sub1' });
+    expect(p.submission.findUnique).toHaveBeenCalledWith({
+      where: { assignmentId_studentId: { assignmentId: 'a1', studentId: 's1' } }, select: { id: true },
+    });
+  });
+
+  it('points to the assignment alone when nothing was submitted yet', async () => {
+    p.messageThread.findUnique.mockResolvedValue(lateThread(['s1']));
+    p.assignment.findUnique.mockResolvedValue({ id: 'a1', title: 'תרגיל', lessonId: 'l1' });
+    p.submission.findUnique.mockResolvedValue(null);
+    expect(((await getThread(T, 'th1')) as any).assignment.submissionId).toBeNull();
+  });
+
+  it('gives nothing when the assignment is gone, or for a thread that is not a late request', async () => {
+    p.messageThread.findUnique.mockResolvedValue(lateThread(['s1']));
+    p.assignment.findUnique.mockResolvedValue(null);
+    expect(((await getThread(T, 'th1')) as any).assignment).toBeNull();
+    p.messageThread.findUnique.mockResolvedValue(threadOf('DIRECT', ['s1'], { entries: lateThread(['s1']).entries }));
+    expect(((await getThread(T, 'th1')) as any).assignment).toBeNull();
+  });
+
+  it('is not offered to the student', async () => {
+    p.messageThread.findUnique.mockResolvedValue(lateThread(['s1']));
+    expect(await getThread(S1, 'th1')).not.toHaveProperty('assignment');
+    expect(p.assignment.findUnique).not.toHaveBeenCalled();
   });
 });
 
@@ -478,7 +582,7 @@ describe('toggleReaction', () => {
     p.entryReaction.findMany.mockResolvedValue([{ emoji: '👍', reactor: { id: 's1', name: 'x', role: 'STUDENT' } }]);
     const added = await toggleReaction(S1, 'th1', 'e1', '👍');
     expect(p.entryReaction.create).toHaveBeenCalledWith({ data: { entryId: 'e1', reactorId: 's1', emoji: '👍', seenByAuthor: false } });
-    expect(added).toEqual([{ emoji: '👍', count: 1, mine: true, names: ['אני'] }]);
+    expect(added).toEqual([{ emoji: '👍', count: 1, mine: true, names: ['אני'], unseen: false }]);
 
     p.entryReaction.findUnique.mockResolvedValueOnce({ id: 'r1' });
     p.entryReaction.findMany.mockResolvedValue([]);
@@ -527,7 +631,7 @@ describe('toggleReaction', () => {
       { emoji: '👍', reactor: { id: 's2', name: 'רחל', role: 'STUDENT' } },
       { emoji: '👍', reactor: { id: 's1', name: 'דינה', role: 'STUDENT' } },
     ]);
-    expect(await toggleReaction(S1, 'th1', 'e1', '👍')).toEqual([{ emoji: '👍', count: 1, mine: true, names: ['אני'] }]);
+    expect(await toggleReaction(S1, 'th1', 'e1', '👍')).toEqual([{ emoji: '👍', count: 1, mine: true, names: ['אני'], unseen: false }]);
   });
 });
 

@@ -92,7 +92,7 @@ export async function updateQuietHours(req: Request, res: Response) {
 
 export async function getMessages(req: Request, res: Response) {
   try {
-    const messages = await messagesService.getAllMessages(req.user!.userId);
+    const messages = await messagesService.getAllMessages(req.user!.userId, req.query.search);
     res.json({ success: true, data: { messages } });
   } catch (err: any) {
     sendError(res, err);

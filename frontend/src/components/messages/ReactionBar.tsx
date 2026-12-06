@@ -27,7 +27,7 @@ export function ReactionBar({ reactions, onToggle, disabled }: ReactionBarProps)
           type="button"
           disabled={disabled}
           aria-pressed={r.mine}
-          aria-label={`${r.emoji} ${r.count}${r.mine ? ', הוספת' : ''}`}
+          aria-label={`${r.emoji} ${r.count}${r.mine ? ', הוספת' : ''}${r.unseen ? ', חדש' : ''}`}
           title={r.names.join(', ')}
           onClick={() => onToggle(r.emoji)}
           className={cn(
@@ -37,6 +37,7 @@ export function ReactionBar({ reactions, onToggle, disabled }: ReactionBarProps)
         >
           <span aria-hidden>{r.emoji}</span>
           <span>{r.count}</span>
+          {r.unseen && <span aria-hidden className="size-1.5 rounded-full bg-coral" />}
         </button>
       ))}
 
