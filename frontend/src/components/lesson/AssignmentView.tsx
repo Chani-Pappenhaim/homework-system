@@ -1,5 +1,7 @@
 import { useId, useRef, useState, type ReactNode } from 'react';
-import { Bot, ChevronDown, ChevronRight, ClipboardCheck, Edit, FileSpreadsheet, FileText, Link2, Sheet, Trash2, UserPlus } from 'lucide-react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Bot, ChevronDown, ChevronRight, ClipboardCheck, Edit, FileSpreadsheet, Power, FileText, Link2, Sheet, Trash2, UserPlus } from 'lucide-react';
+import { assignmentsApi } from '@/api/assignments.api';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { useToast } from '@/components/ui/toast';
@@ -11,6 +13,7 @@ import { DownloadSubmissionsButton } from '@/components/lesson/DownloadSubmissio
 import { GradesImportDialog } from '@/components/lesson/GradesImportDialog';
 import { SubmitForStudentDialog } from '@/components/lesson/SubmitForStudentDialog';
 import { cn, formatDateFull } from '@/lib/utils';
+import { getApiErrorMessage } from '@/lib/errors';
 import type { AssignmentDTO, LessonFile } from '@/types';
 import { AssignmentFlags } from '@/components/lesson/AssignmentFlags';
 
@@ -201,23 +204,36 @@ function DetailSection({ title, summary, children }: { title: string; summary?: 
   );
 }
 
+/** The tab of an assignment whose AI review is off: one click turns it back on, with no edit window. */
+function AiReviewOff({ assignment }: { assignment: AssignmentDTO }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const enableMutation = useMutation({
+    mutationFn: () => assignmentsApi.update(assignment.id, { aiReviewEnabled: true }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['lesson', assignment.lessonId] });
+      toast.success('בדיקת ה-AI הופעלה למטלה');
+    },
+    onError: (err) => toast.error(getApiErrorMessage(err, 'הפעלת בדיקת ה-AI נכשלה')),
+  });
+  return (
+    <div className="space-y-2 px-5 py-4 text-sm">
+      <p className="font-semibold text-ink">בדיקת AI כבויה למטלה זו</p>
+      <p className="text-ink/60">
+        התלמידות לא יכולות לבקש בדיקת AI, והעבודות נבדקות רק על ידך.
+        {assignment.aiInstructions?.trim() && ' ההנחיות שכתבת נשמרו, ויחזרו לפעול אם תפעילי את הבדיקה מחדש.'}
+      </p>
+      <Button size="sm" variant="outline" loading={enableMutation.isPending} onClick={() => enableMutation.mutate()}>
+        <Power size={12} /> הפעלת בדיקת AI
+      </Button>
+    </div>
+  );
+}
+
 function AiInstructions({ assignment, lessonFiles, onEdit }: {
   assignment: AssignmentDTO; lessonFiles: LessonFile[]; onEdit: () => void;
 }) {
-  if (assignment.aiReviewEnabled === false) {
-    return (
-      <div className="space-y-2 px-5 py-4 text-sm">
-        <p className="font-semibold text-ink">בדיקת AI כבויה למטלה זו</p>
-        <p className="text-ink/60">
-          התלמידות לא יכולות לבקש בדיקת AI, והעבודות נבדקות רק על ידך.
-          {assignment.aiInstructions?.trim() && ' ההנחיות שכתבת נשמרו, ויחזרו לפעול אם תפעילי את הבדיקה מחדש.'}
-        </p>
-        <Button size="sm" variant="outline" onClick={onEdit}>
-          <Edit size={12} /> הפעלת בדיקת AI
-        </Button>
-      </div>
-    );
-  }
+  if (assignment.aiReviewEnabled === false) return <AiReviewOff assignment={assignment} />;
   const referenceFiles = (
     <>
       <AiReferenceFilesSummary assignment={assignment} lessonFiles={lessonFiles} />

@@ -10,6 +10,9 @@ vi.mock('@/api/submissions.api', () => ({
   submissionsApi: { downloadAssignmentImportTemplate: vi.fn(), importAssignmentSubmissions: vi.fn(), downloadArchive: vi.fn() },
 }));
 import { submissionsApi } from '@/api/submissions.api';
+vi.mock('@/api/assignments.api', () => ({ assignmentsApi: { update: vi.fn() } }));
+import { assignmentsApi } from '@/api/assignments.api';
+const updateAssignment = assignmentsApi.update as unknown as ReturnType<typeof vi.fn>;
 const importSubs = submissionsApi.importAssignmentSubmissions as unknown as ReturnType<typeof vi.fn>;
 
 const assignment = {
@@ -106,5 +109,45 @@ describe('AssignmentView - the AI tab names the lesson files the review relies o
   it('says no lesson file is read when none is picked', () => {
     renderAiTab({});
     expect(screen.getByText(/ה-AI לא נשען על קבצי השיעור/)).toBeInTheDocument();
+  });
+});
+
+describe('AssignmentView - AI review turned off', () => {
+  const offAssignment = { ...assignment, aiReviewEnabled: false, aiInstructions: 'בדקי async' };
+  const renderOff = (onEdit = vi.fn()) => renderWithProviders(
+    <ToastProvider>
+      <AssignmentView
+        assignment={offAssignment}
+        section="ai"
+        onSectionChange={() => {}}
+        selectedSubmissionId={undefined}
+        onSelectSubmission={() => {}}
+        onBack={() => {}}
+        onEdit={onEdit}
+        onDelete={() => {}}
+      />
+    </ToastProvider>,
+  );
+
+  it('turns the AI review on with one click, without opening the edit window', async () => {
+    updateAssignment.mockResolvedValue({ data: { success: true } });
+    const onEdit = vi.fn();
+    renderOff(onEdit);
+
+    await userEvent.click(screen.getByRole('button', { name: 'הפעלת בדיקת AI' }));
+
+    await waitFor(() => expect(updateAssignment).toHaveBeenCalledWith('a1', { aiReviewEnabled: true }));
+    expect(onEdit).not.toHaveBeenCalled();
+    expect(await screen.findByText('בדיקת ה-AI הופעלה למטלה')).toBeInTheDocument();
+  });
+
+  it('tells her when turning it on failed, and keeps the button', async () => {
+    updateAssignment.mockRejectedValue(new Error('network'));
+    renderOff();
+
+    await userEvent.click(screen.getByRole('button', { name: 'הפעלת בדיקת AI' }));
+
+    expect(await screen.findByText('הפעלת בדיקת ה-AI נכשלה')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'הפעלת בדיקת AI' })).toBeEnabled();
   });
 });
