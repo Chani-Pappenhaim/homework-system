@@ -185,7 +185,7 @@ export async function getStudentProfile(studentId: string) {
       orderBy: [{ deadline: 'asc' }, { createdAt: 'asc' }],
       select: {
         id: true, title: true, deadline: true, hidden: true, optional: true,
-        lesson: { select: { id: true, topic: true, course: { select: { name: true } } } },
+        lesson: { select: { id: true, topic: true, course: { select: { id: true, name: true } } } },
         submissions: {
           where: { studentId },
           select: {
@@ -202,7 +202,7 @@ export async function getStudentProfile(studentId: string) {
       orderBy: { takenAt: 'asc' },
       select: {
         quizId: true, score: true, takenAt: true, isOfficial: true,
-        quiz: { select: { lesson: { select: { topic: true, course: { select: { name: true } } } } } },
+        quiz: { select: { lesson: { select: { id: true, topic: true, course: { select: { id: true, name: true } } } } } },
       },
     }),
     prisma.messageThread.findMany({
@@ -223,7 +223,7 @@ export async function getStudentProfile(studentId: string) {
   const noteBySession = new Map(notes.map((n) => [n.sessionId, n.note]));
 
   type QuizSummary = {
-    quizId: string; lessonTopic: string; courseName: string;
+    quizId: string; lessonId: string; courseId: string; lessonTopic: string; courseName: string;
     officialScore: number | null; takenAt: Date; attempts: number; bestScore: number;
   };
   const quizzes = new Map<string, QuizSummary>();
@@ -231,7 +231,8 @@ export async function getStudentProfile(studentId: string) {
     const q = quizzes.get(a.quizId);
     if (!q) {
       quizzes.set(a.quizId, {
-        quizId: a.quizId, lessonTopic: a.quiz.lesson.topic, courseName: a.quiz.lesson.course.name,
+        quizId: a.quizId, lessonId: a.quiz.lesson.id, courseId: a.quiz.lesson.course.id,
+        lessonTopic: a.quiz.lesson.topic, courseName: a.quiz.lesson.course.name,
         officialScore: a.isOfficial ? a.score : null, takenAt: a.takenAt, attempts: 1, bestScore: a.score,
       });
     } else {
@@ -258,6 +259,12 @@ export async function getStudentProfile(studentId: string) {
     })
     .sort((a, b) => b.lastAt.getTime() - a.lastAt.getTime());
 
+  // The courses her work and attendance come from, for filtering a report to hers.
+  const studentCourses = new Map<string, { id: string; name: string }>();
+  for (const a of assignments) studentCourses.set(a.lesson.course.id, { id: a.lesson.course.id, name: a.lesson.course.name });
+  for (const c of attendance) studentCourses.set(c.courseId, { id: c.courseId, name: c.courseName });
+  for (const q of quizzes.values()) studentCourses.set(q.courseId, { id: q.courseId, name: q.courseName });
+
   const work = assignments.map((a) => {
     const sub = a.submissions[0];
     return {
@@ -265,6 +272,7 @@ export async function getStudentProfile(studentId: string) {
       title: a.title,
       lessonId: a.lesson.id,
       lessonTopic: a.lesson.topic,
+      courseId: a.lesson.course.id,
       courseName: a.lesson.course.name,
       deadline: a.deadline,
       hidden: a.hidden,
@@ -288,6 +296,8 @@ export async function getStudentProfile(studentId: string) {
       id: student.id, name: student.name, email: student.email, githubUsername: student.githubUsername,
       createdAt: student.createdAt, emailVerified: !!student.emailVerifiedAt,
       groupNames: student.studentGroups.map((sg) => groupDisplayName(sg.group)),
+      groups: student.studentGroups.map((sg) => ({ id: sg.groupId, name: groupDisplayName(sg.group) })),
+      courses: [...studentCourses.values()],
       extraCourses: student.courseAccess.map((c) => c.course.name),
       extraLessons: student.lessonAccess.map((l) => l.lesson.topic),
     },
