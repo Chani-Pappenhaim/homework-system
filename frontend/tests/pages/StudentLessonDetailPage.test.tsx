@@ -10,11 +10,13 @@ vi.mock('@/api/submissions.api', () => ({
 }));
 vi.mock('@/api/messages.api', () => ({ messagesApi: { send: vi.fn() } }));
 vi.mock('@/api/aiUsage.api', () => ({ aiUsageApi: { availability: vi.fn() } }));
+vi.mock('@/api/grades.api', () => ({ gradesApi: { latePolicy: vi.fn() } }));
 
 import { lessonsApi } from '@/api/lessons.api';
 import { submissionsApi } from '@/api/submissions.api';
 import { messagesApi } from '@/api/messages.api';
 import { aiUsageApi } from '@/api/aiUsage.api';
+import { gradesApi } from '@/api/grades.api';
 
 const getLesson = lessonsApi.get as unknown as ReturnType<typeof vi.fn>;
 const setProgress = lessonsApi.setProgress as unknown as ReturnType<typeof vi.fn>;
@@ -23,6 +25,7 @@ const mine = submissionsApi.mine as unknown as ReturnType<typeof vi.fn>;
 const submitRepo = submissionsApi.submitRepo as unknown as ReturnType<typeof vi.fn>;
 const requestAiReview = submissionsApi.requestAiReview as unknown as ReturnType<typeof vi.fn>;
 const sendMessage = messagesApi.send as unknown as ReturnType<typeof vi.fn>;
+const latePolicy = gradesApi.latePolicy as unknown as ReturnType<typeof vi.fn>;
 const aiAvailability = aiUsageApi.availability as unknown as ReturnType<typeof vi.fn>;
 
 const FUTURE = '2999-01-01T00:00:00Z';
@@ -76,6 +79,7 @@ function submittedForAi(assignment: Record<string, any> = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  latePolicy.mockResolvedValue({ data: { success: true, data: { perDay: 3, max: 25 } } });
   aiAvailability.mockResolvedValue({ data: { success: true, data: { available: true, reason: null, resumesAt: null } } });
 });
 
@@ -302,5 +306,88 @@ describe('one assignment, linked and collapsed', () => {
     });
     await userEvent.click(await screen.findByRole('button', { name: /מעבר להגשה/ }));
     expect(scroll).toHaveBeenCalledWith({ behavior: 'smooth', block: 'center' });
+  });
+});
+
+describe('student assignment submission area', () => {
+  const lateAssignment = { id: 'a3', title: 'מטלה מאוחרת', deadline: PAST, allowFile: false, allowGithub: true, allowedTypes: [] };
+
+  it('explains that a late submission is possible, with the real penalty', async () => {
+    getLesson.mockResolvedValue(lessonWith([lateAssignment]));
+    mine.mockResolvedValue({ data: { data: { submitted: [] } } });
+    renderPage();
+    await openAssignmentsTab('שיעור מבוא');
+    expect(await screen.findByText(/מורידה 3 נקודות לכל יום איחור, עד 25 נקודות/)).toBeInTheDocument();
+  });
+
+  it('puts the submission form above the late-submission request button', async () => {
+    getLesson.mockResolvedValue(lessonWith([lateAssignment]));
+    mine.mockResolvedValue({ data: { data: { submitted: [] } } });
+    renderPage();
+    await openAssignmentsTab('שיעור מבוא');
+    const input = await screen.findByPlaceholderText('שם הפרויקט ב-GitHub');
+    const lateBtn = screen.getByRole('button', { name: 'בקשי אישור הגשה מאוחרת' });
+    expect(input.compareDocumentPosition(lateBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('states that both a link and a file are expected when the teacher requires both', async () => {
+    getLesson.mockResolvedValue(lessonWith([
+      { id: 'a1', title: 'מטלה כפולה', deadline: FUTURE, allowFile: true, allowGithub: true, requireBoth: true, allowedTypes: [] },
+    ]));
+    mine.mockResolvedValue({ data: { data: { submitted: [] } } });
+    renderPage();
+    await openAssignmentsTab('שיעור מבוא');
+    expect(await screen.findByText(/קישור GitHub וגם קובץ/)).toBeInTheDocument();
+    expect(screen.getAllByText('העלאת קובץ וגם קישור GitHub').length).toBeGreaterThan(0);
+  });
+
+  it('shows the tag warning that comes with an accepted submission', async () => {
+    getLesson.mockResolvedValue(lessonWith([
+      { id: 'a1', title: 'מטלה 1', deadline: FUTURE, allowFile: false, allowGithub: true, allowedTypes: [], aiGitToTag: 'part1' },
+    ]));
+    mine.mockResolvedValue({ data: { data: { submitted: [] } } });
+    submitRepo.mockResolvedValue({ data: { data: { warnings: ['בריפו אין תגית בשם part1'] } } });
+    renderPage();
+    await openAssignmentsTab('שיעור מבוא');
+    await userEvent.type(await screen.findByPlaceholderText('שם הפרויקט ב-GitHub'), 'my-repo');
+    // After submitting, the list is refetched with the submission in it, so the notice stays beside it.
+    mine.mockResolvedValue({
+      data: { data: { submitted: [{ id: 'sub1', assignmentId: 'a1', assignmentTitle: 'מטלה 1', submittedAt: '2026-07-01T10:00:00Z', isLate: false, githubUrl: 'https://github.com/x/y', aiStatus: 'none', grade: null }] } },
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'הגש' }));
+    expect(await screen.findByText('בריפו אין תגית בשם part1')).toBeInTheDocument();
+  });
+
+  it('states how the work was submitted, in a section that can be folded', async () => {
+    getLesson.mockResolvedValue(lessonWith([
+      { id: 'a2', title: 'מטלה 2', deadline: FUTURE, allowFile: true, allowGithub: true, allowedTypes: [] },
+    ]));
+    mine.mockResolvedValue({
+      data: { data: { submitted: [{
+        id: 'sub1', assignmentId: 'a2', assignmentTitle: 'מטלה 2', submittedAt: '2026-07-01T10:00:00Z',
+        isLate: false, fileUrl: 'https://cdn/clip.mp4', fileName: 'clip.mp4', aiStatus: 'none', grade: null,
+      }] } },
+    });
+    renderPage();
+    await openAssignmentsTab('שיעור מבוא');
+    expect(await screen.findByText('אופן ההגשה: סרטון')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /ההגשה שלך/ }));
+    expect(screen.queryByText('אופן ההגשה: סרטון')).not.toBeInTheDocument();
+  });
+
+  it('offers the missing part when both are required and only one is in', async () => {
+    getLesson.mockResolvedValue(lessonWith([
+      { id: 'a2', title: 'מטלה 2', deadline: FUTURE, allowFile: true, allowGithub: true, requireBoth: true, allowedTypes: [] },
+    ]));
+    mine.mockResolvedValue({
+      data: { data: { submitted: [{
+        id: 'sub1', assignmentId: 'a2', assignmentTitle: 'מטלה 2', submittedAt: '2026-07-01T10:00:00Z',
+        isLate: false, fileUrl: 'https://cdn/a.zip', fileName: 'a.zip', aiStatus: 'none', grade: null,
+      }] } },
+    });
+    renderPage();
+    await openAssignmentsTab('שיעור מבוא');
+    expect(await screen.findByText(/חסר קישור ל-GitHub/)).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('שם הפרויקט ב-GitHub')).toBeInTheDocument();
   });
 });

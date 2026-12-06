@@ -1,5 +1,5 @@
-import { useId, useRef, useState, type ReactNode } from 'react';
-import { Bot, ChevronDown, ChevronRight, ClipboardCheck, Edit, FileSpreadsheet, FileText, Link2, Sheet, Trash2, UserPlus } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { Bot, ChevronRight, ClipboardCheck, Edit, FileSpreadsheet, FileText, Link2, Sheet, Trash2, UserPlus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { useToast } from '@/components/ui/toast';
@@ -11,6 +11,8 @@ import { DownloadSubmissionsButton } from '@/components/lesson/DownloadSubmissio
 import { GradesImportDialog } from '@/components/lesson/GradesImportDialog';
 import { SubmitForStudentDialog } from '@/components/lesson/SubmitForStudentDialog';
 import { cn, formatDateFull } from '@/lib/utils';
+import { DetailSection } from '@/components/lesson/DetailSection';
+import { allowedMethodsLabel } from '@/lib/submission-method';
 import type { AssignmentDTO, LessonFile } from '@/types';
 import { AssignmentFlags } from '@/components/lesson/AssignmentFlags';
 
@@ -136,8 +138,7 @@ export function AssignmentView({
 }
 
 function AssignmentDetails({ assignment }: { assignment: AssignmentDTO }) {
-  const methods = [assignment.allowFile && 'העלאת קובץ', assignment.allowGithub && 'קישור GitHub'].filter(Boolean);
-  const methodsText = methods.length > 0 ? methods.join(' או ') : '-';
+  const methodsText = allowedMethodsLabel(assignment);
   const deadlineText = assignment.deadline ? formatDateFull(assignment.deadline) : 'ללא';
   const requirements = assignment.requirements ?? [];
   const descriptionRef = useRef<HTMLDivElement>(null);
@@ -176,28 +177,6 @@ function AssignmentDetails({ assignment }: { assignment: AssignmentDTO }) {
         </DetailSection>
       )}
     </div>
-  );
-}
-
-/** A part of the assignment's details that the teacher can fold away; folded, it keeps a short summary. */
-function DetailSection({ title, summary, children }: { title: string; summary?: string; children: ReactNode }) {
-  const [open, setOpen] = useState(true);
-  const bodyId = useId();
-  return (
-    <section>
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={bodyId}
-        onClick={() => setOpen((o) => !o)}
-        className="flex w-full items-center gap-2 py-2.5 text-right text-xs font-semibold text-ink/60 hover:text-ink"
-      >
-        <ChevronDown size={15} className={cn('shrink-0 transition-transform', !open && 'rotate-90')} />
-        {title}
-        {!open && summary && <span className="truncate font-normal text-ink/50">· {summary}</span>}
-      </button>
-      {open && <div id={bodyId} className="pb-3 pr-6 text-sm text-ink/85">{children}</div>}
-    </section>
   );
 }
 

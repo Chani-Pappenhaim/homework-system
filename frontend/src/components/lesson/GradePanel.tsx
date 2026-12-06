@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { ExternalLink, Github, Bot, RotateCcw, CheckCircle, Sparkles, RefreshCw, ChevronLeft, Pencil, Unlock } from 'lucide-react';
+import { ExternalLink, Github, Bot, RotateCcw, CheckCircle, Sparkles, RefreshCw, ChevronLeft, Pencil, Unlock, Clock } from 'lucide-react';
 import { gradesApi } from '@/api/grades.api';
 import { submissionsApi } from '@/api/submissions.api';
 import { Button } from '@/components/ui/button';
@@ -222,8 +222,56 @@ export function GradePanel({ submission, assignment, onDirtyChange, onNext }: {
     onError: (e) => toast.error(getApiErrorMessage(e, 'העדכון נכשל')),
   });
 
+  // The teacher clears a late mark (a waived deadline) or puts it back.
+  const lateMutation = useMutation({
+    mutationFn: (late: boolean) => submissionsApi.setLate(local.id, late),
+    onSuccess: (res, late) => {
+      setOverrides((prev) => ({ ...prev, isLate: late, lateCancelled: !late }));
+      invalidateSubmissions();
+      const { scoreRecalculated: rescored, submissionScore } = res.data.data;
+      if (rescored && submissionScore != null) {
+        // The saved score changed, so it is not an unsaved edit of hers.
+        setForm((f) => ({ ...f, submissionScore: String(submissionScore) }));
+        setBaseline((b) => ({ ...b, submissionScore: String(submissionScore) }));
+      }
+      toast.success(late
+        ? 'סימון האיחור הוחזר'
+        : rescored ? 'האיחור בוטל וציון ההגשה חושב מחדש' : 'האיחור בוטל. ציון ההגשה שהזנת נשאר כפי שהוא - אפשר לעדכן אותו ידנית');
+    },
+    onError: (e) => toast.error(getApiErrorMessage(e, 'עדכון האיחור נכשל')),
+  });
+  const [confirmLate, setConfirmLate] = useState(false);
+
   return (
     <div className="space-y-4">
+      {(local.isLate || local.lateCancelled) && (
+        <div className="flex flex-wrap items-center gap-2 rounded-input border border-rule/20 bg-ground/40 px-3 py-2 text-sm">
+          <Clock size={14} className="text-clay" />
+          {local.isLate ? (
+            confirmLate ? (
+              <>
+                <span>לבטל את האיחור? ההגשה תיחשב כמוגשת במועד, וציון ההגשה האוטומטי יחושב מחדש בלי קנס.</span>
+                <Button size="sm" loading={lateMutation.isPending} onClick={() => { lateMutation.mutate(false); setConfirmLate(false); }}>
+                  כן, לבטל איחור
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => setConfirmLate(false)}>לא</Button>
+              </>
+            ) : (
+              <>
+                <span>ההגשה מסומנת כמאוחרת.</span>
+                <Button size="sm" variant="outline" onClick={() => setConfirmLate(true)}>ביטול איחור</Button>
+              </>
+            )
+          ) : (
+            <>
+              <span>הוגשה אחרי המועד, והאיחור בוטל על ידך.</span>
+              <Button size="sm" variant="outline" loading={lateMutation.isPending} onClick={() => lateMutation.mutate(true)}>
+                החזרת סימון איחור
+              </Button>
+            </>
+          )}
+        </div>
+      )}
       {(local.fileUrl || local.githubUrl) && (
         <div className="flex flex-wrap gap-2">
           {local.fileUrl && (

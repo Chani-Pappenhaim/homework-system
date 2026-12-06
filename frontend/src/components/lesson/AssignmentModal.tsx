@@ -65,7 +65,7 @@ export function AssignmentModal({ lessonId, lessonDate, lessonFiles = [], value,
   const [aiGitFromTag, setAiGitFromTag] = useState('');
   const [aiGitToTag, setAiGitToTag] = useState('');
   const [aiReferenceFileIds, setAiReferenceFileIds] = useState<string[]>([]);
-  const [types, setTypes] = useState<SubmissionTypes>({ allowGithub: true, allowFile: true, allowedTypes: [] });
+  const [types, setTypes] = useState<SubmissionTypes>({ allowGithub: true, allowFile: true, requireBoth: false, allowedTypes: [] });
   const [hidden, setHidden] = useState(false);
   const [optional, setOptional] = useState(false);
 
@@ -76,7 +76,7 @@ export function AssignmentModal({ lessonId, lessonDate, lessonFiles = [], value,
       setAiReviewLarge(false);
       setAiGitFromTag(''); setAiGitToTag('');
       setAiReferenceFileIds([]);
-      setTypes({ allowGithub: true, allowFile: true, allowedTypes: [] });
+      setTypes({ allowGithub: true, allowFile: true, requireBoth: false, allowedTypes: [] });
       setHidden(false); setOptional(false);
     } else if (value) {
       setTitle(value.title); setDescription(value.description ?? '');
@@ -86,7 +86,7 @@ export function AssignmentModal({ lessonId, lessonDate, lessonFiles = [], value,
       setAiReviewLarge(value.aiReviewLarge ?? false);
       setAiGitFromTag(value.aiGitFromTag ?? ''); setAiGitToTag(value.aiGitToTag ?? '');
       setAiReferenceFileIds(value.aiReferenceFileIds ?? []);
-      setTypes({ allowGithub: value.allowGithub ?? true, allowFile: value.allowFile ?? true, allowedTypes: value.allowedTypes ?? [] });
+      setTypes({ allowGithub: value.allowGithub ?? true, allowFile: value.allowFile ?? true, requireBoth: value.requireBoth ?? false, allowedTypes: value.allowedTypes ?? [] });
       setHidden(value.hidden ?? false); setOptional(value.optional ?? false);
     }
   }, [value, lessonDate]);

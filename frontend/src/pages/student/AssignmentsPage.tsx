@@ -14,6 +14,7 @@ import { DeleteSubmissionButton } from '@/components/student/DeleteSubmissionBut
 import { cn, formatDate, formatDateFull, formatDateTime, isOverdue } from '@/lib/utils';
 import { unwrap } from '@/lib/api-utils';
 import { apiFileUrl } from '@/lib/config';
+import { submissionMethodLabel } from '@/lib/submission-method';
 import type { MySubmission, PendingAssignment } from '@/types';
 import { studentAssignmentPath } from '@/components/lesson/LessonRoute';
 import { usePageTitle } from '@/hooks/usePageTitle';
@@ -238,6 +239,7 @@ function SubmittedDetail({ item, onDeleted }: { item: MySubmission; onDeleted: (
       </div>
       <div className="bg-sage/10 border border-sage/30 rounded-input p-3 text-sm space-y-1">
         <p className="text-ink/70 text-xs">הוגש: {formatDateTime(item.submittedAt)}</p>
+        <p className="text-ink/70 text-xs">אופן ההגשה: {submissionMethodLabel(item)}</p>
         {item.isLate && <Badge variant="warning">הוגש באיחור</Badge>}
         {item.notes && <div className="text-xs text-ink/70"><span>הערה:</span><MarkdownRenderer content={item.notes} className="text-xs" /></div>}
       </div>
