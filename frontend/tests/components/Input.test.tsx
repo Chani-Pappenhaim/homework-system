@@ -67,4 +67,15 @@ describe('Input', () => {
     expect(screen.getByPlaceholderText('url')).toHaveClass('text-center');
     expect(screen.getByPlaceholderText('url')).not.toHaveClass('flex-1');
   });
+
+  it('keeps an email field left-to-right so a numeric address is not shown reversed', () => {
+    render(<Input label="Email" type="email" defaultValue="123@example.com" />);
+    expect(screen.getByLabelText('Email')).toHaveAttribute('dir', 'ltr');
+  });
+
+  it('lets an explicit direction win, and leaves other fields on the page direction', () => {
+    render(<><Input label="A" type="email" dir="rtl" /><Input label="B" /></>);
+    expect(screen.getByLabelText('A')).toHaveAttribute('dir', 'rtl');
+    expect(screen.getByLabelText('B')).not.toHaveAttribute('dir');
+  });
 });

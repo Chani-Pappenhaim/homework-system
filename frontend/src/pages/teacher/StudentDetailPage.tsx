@@ -19,6 +19,7 @@ import { useDeleteStudent } from '@/hooks/useDeleteStudent';
 import { submissionPath } from '@/components/lesson/LessonRoute';
 import { scoreTone } from '@/lib/scores';
 import { AssignmentFlags } from '@/components/lesson/AssignmentFlags';
+import { LtrText } from '@/components/ui/ltr-text';
 
 type Work = StudentProfile['work'][number];
 type WorkFilter = 'all' | 'missing' | 'submitted';
@@ -299,7 +300,7 @@ export default function StudentDetailPage() {
 
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-ink/70">
         <a href={`mailto:${student.email}`} className="inline-flex items-center gap-1.5 hover:text-clay" dir="ltr">
-          <Mail size={14} /> {student.email}
+          <Mail size={14} /> <LtrText>{student.email}</LtrText>
         </a>
         {!student.emailVerified && (
           <span className="inline-flex items-center gap-1 text-xs text-clay"><MailWarning size={13} /> המייל לא אומת</span>
