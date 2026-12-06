@@ -44,6 +44,12 @@ export function israelTimeToInstant(year: number, month: number, day: number, mi
   return new Date(naive - offsetMs(new Date(first)));
 }
 
+/** The instant at which the Israel calendar day containing `instant` began. */
+export function israelDayStart(instant: Date): Date {
+  const clock = wallClock(instant);
+  return israelTimeToInstant(clock.year, clock.month, clock.day, 0);
+}
+
 function inWindow(minute: number, { startMinute, releaseMinute }: QuietHours): boolean {
   return startMinute < releaseMinute
     ? minute >= startMinute && minute < releaseMinute
