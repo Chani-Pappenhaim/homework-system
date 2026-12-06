@@ -5,6 +5,7 @@ import * as avatarService from '../services/avatar.service';
 import * as sessionService from '../services/session.service';
 import { REFRESH_COOKIE, signAccessToken, signRefreshToken, verifyRefreshToken } from '../utils/jwt';
 import { sendError } from '../utils/http';
+import { sanitizeReturnPath } from '../utils/return-path';
 
 const isProd = process.env.NODE_ENV === 'production';
 const REFRESH_MAX_AGE = 7 * 24 * 60 * 60 * 1000; // 7 days
@@ -195,7 +196,10 @@ export async function oauthCallback(req: Request, res: Response): Promise<void> 
   const user = req.user as any;
   const accessToken = issueSession(res, user);
 
-  res.redirect(`${process.env.OAUTH_SUCCESS_REDIRECT}?token=${accessToken}`);
+  // The page she was heading to before signing in comes back as the OAuth state.
+  const next = sanitizeReturnPath(req.query.state);
+  const nextParam = next ? `&next=${encodeURIComponent(next)}` : '';
+  res.redirect(`${process.env.OAUTH_SUCCESS_REDIRECT}?token=${accessToken}${nextParam}`);
 }
 
 
