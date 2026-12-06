@@ -7,7 +7,7 @@ vi.mock('mammoth', () => ({
 
 import AdmZip from 'adm-zip';
 import {
-  fetchGithubCode, fetchGithubDiff, extractZipCode, extractDocxText, extractPptxText, extractLessonFiles, quizExcludedFiles,
+  fetchGithubCode, fetchGithubDiff, extractZipCode, extractDocxText, extractPptxText, extractLessonFiles, quizExcludedFiles, nameWithExtension,
   ATTACHMENT_MAX_FILES, ATTACHMENT_INLINE_MAX_TOTAL_BYTES, LARGE_REVIEW_LIMITS,
 } from '../../src/utils/code-extraction';
 
@@ -242,6 +242,36 @@ describe('code-extraction.quizExcludedFiles', () => {
     expect(quizExcludedFiles(['x.zip', ...usable])).toEqual([
       'x.zip', `${ATTACHMENT_MAX_FILES}.txt`, `${ATTACHMENT_MAX_FILES + 1}.txt`,
     ]);
+  });
+});
+
+describe('code-extraction.nameWithExtension', () => {
+  it('keeps a name that has its extension', () => {
+    expect(nameWithExtension({ name: 'notes.pdf', url: 'https://x.test/a.zip' })).toBe('notes.pdf');
+  });
+  it('takes the extension from the URL when the stored name has none', () => {
+    expect(nameWithExtension({ name: 'שיעור 3', url: 'https://x.test/upload/v1/f/abc.pdf' })).toBe('שיעור 3.pdf');
+  });
+  it('leaves the name as it is when neither has an extension', () => {
+    expect(nameWithExtension({ name: 'שיעור 3', url: 'https://x.test/upload/v1/f/abc' })).toBe('שיעור 3');
+    expect(nameWithExtension({ name: 'שיעור 3' })).toBe('שיעור 3');
+  });
+});
+
+describe('code-extraction.extractLessonFiles - names without an extension', () => {
+  it('reads a PDF whose stored name has no extension, going by its URL', async () => {
+    const pdf = Buffer.from('%PDF-1.4 fake');
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true,
+      headers: { get: () => null },
+      text: async () => '',
+      arrayBuffer: async () => pdf.buffer.slice(pdf.byteOffset, pdf.byteOffset + pdf.length),
+    })));
+    const r = await extractLessonFiles([{ name: 'סיכום שיעור', url: 'https://files.test/x/summary.pdf' }]);
+    expect(r.skipped).toEqual([]);
+    expect(r.used).toEqual(['סיכום שיעור']);
+    expect(r.skipped).toEqual([]);
+    expect(r.inline[0]).toMatchObject({ mimeType: 'application/pdf' });
   });
 });
 

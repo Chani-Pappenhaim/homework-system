@@ -12,8 +12,13 @@ const READABLE_EXTENSIONS = new Set([
 /** The readable types in teacher-facing wording, for the hint under the file list. */
 export const AI_READABLE_SUMMARY = 'Word (docx), PowerPoint (pptx), PDF, תמונות (png, jpg, webp), טקסט וקוד';
 
-export function isAiReadableFile(fileName: string): boolean {
+/**
+ * Whether the AI can read a lesson file. Older uploads were stored under a name
+ * without an extension, so the file's `extension` (taken from its URL by the
+ * server) is used when the name has none.
+ */
+export function isAiReadableFile(fileName: string, extension?: string): boolean {
   const dot = fileName.lastIndexOf('.');
-  if (dot < 0) return false;
-  return READABLE_EXTENSIONS.has(fileName.slice(dot + 1).toLowerCase());
+  const ext = dot >= 0 && dot < fileName.length - 1 ? fileName.slice(dot + 1) : (extension ?? '');
+  return READABLE_EXTENSIONS.has(ext.toLowerCase());
 }
