@@ -27,6 +27,9 @@ export const coursesApi = {
   grantAccess: (id: string, studentId: string) =>
     api.post(`/courses/${id}/access`, { studentId }),
 
+  grantAccessBulk: (id: string, data: { groupId?: string; emails?: string[] }) =>
+    api.post<{ success: true; data: { granted: number; notFound?: string[] } }>(`/courses/${id}/access/bulk`, data),
+
   revokeAccess: (id: string, studentId: string) =>
     api.delete(`/courses/${id}/access/${studentId}`),
 

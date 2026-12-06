@@ -54,11 +54,10 @@ describe('TeacherLayout', () => {
     expect(await screen.findByText('3')).toBeInTheDocument();
   });
 
-  it('navigates home when the logo is clicked', async () => {
+  it('links the logo home, so it opens in a new tab on a middle click', async () => {
     getUnreadCount.mockResolvedValue({ data: { data: { count: 0 } } });
     renderWithProviders(<TeacherLayout />);
-    await userEvent.click(screen.getByText('Teacher Feature'));
-    expect(navigate).toHaveBeenCalledWith('/teacher');
+    expect(screen.getByText('Teacher Feature').closest('a')).toHaveAttribute('href', '/teacher');
   });
 
   it('logs out and navigates to /login', async () => {
@@ -129,10 +128,9 @@ describe('StudentLayout', () => {
     expect(screen.getByText('תמר')).toBeInTheDocument();
   });
 
-  it('navigates home when the logo is clicked', async () => {
+  it('links the logo home, so it opens in a new tab on a middle click', async () => {
     renderWithProviders(<StudentLayout />);
-    await userEvent.click(screen.getByText('Teacher Feature'));
-    expect(navigate).toHaveBeenCalledWith('/student');
+    expect(screen.getByText('Teacher Feature').closest('a')).toHaveAttribute('href', '/student');
   });
 
   it('logs out and navigates to /login', async () => {

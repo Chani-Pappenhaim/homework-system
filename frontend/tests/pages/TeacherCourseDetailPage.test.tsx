@@ -62,12 +62,12 @@ describe('TeacherCourseDetailPage', () => {
     expect(await screen.findByRole('heading', { name: 'ייבוא מטלות מקובץ' })).toBeInTheDocument();
   });
 
-  it('navigates to a lesson when its bubble is clicked', async () => {
+  it('links each lesson bubble to its page', async () => {
     renderPage();
     await screen.findByRole('heading', { name: 'קורס React' });
     // Lesson bubbles show the topic as their visible text.
-    await userEvent.click(screen.getByRole('button', { name: /שיעור ראשון/ }));
-    expect(navigate).toHaveBeenCalledWith('/teacher/courses/c1/lessons/1-שיעור-ראשון');
+    const link = screen.getByRole('link', { name: /שיעור ראשון/ });
+    expect(decodeURI(link.getAttribute('href')!)).toBe('/teacher/courses/c1/lessons/1-שיעור-ראשון');
   });
 
   it('opens the new-lesson modal and creates a lesson', async () => {

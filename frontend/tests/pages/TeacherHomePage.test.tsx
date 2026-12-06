@@ -52,17 +52,16 @@ describe('TeacherHomePage', () => {
       ] } },
     });
     renderWithProviders(<TeacherHomePage />);
-    const tile = screen.getByRole('button', { name: /מחוברות עכשיו/ });
+    const tile = screen.getByRole('link', { name: /מחוברות עכשיו/ });
     await waitFor(() => expect(tile).toHaveTextContent('2'));
     expect(tile).toHaveAttribute('title', expect.stringContaining('רחל, לאה'));
-    await userEvent.click(tile);
-    expect(navigate).toHaveBeenCalledWith('/teacher/students');
+    expect(tile).toHaveAttribute('href', '/teacher/students');
   });
 
   it('shows a dash while the online count is unknown', async () => {
     onlineStudents.mockRejectedValue(new Error('offline'));
     renderWithProviders(<TeacherHomePage />);
-    expect(screen.getByRole('button', { name: /מחוברות עכשיו/ })).toHaveTextContent('-');
+    expect(screen.getByRole('link', { name: /מחוברות עכשיו/ })).toHaveTextContent('-');
   });
 
   it('greets the user by name', async () => {
@@ -76,9 +75,9 @@ describe('TeacherHomePage', () => {
     coursesList.mockResolvedValue({ data: { data: { courses: [{ id: 'c1', name: 'קורס', groupName: 'קב', lessonCount: 4, createdAt: '2026-07-01T00:00:00Z', hidden: false, groupId: 'g1' }] } } });
     pending.mockResolvedValue({ data: { data: { count: 5 } } });
     renderWithProviders(<TeacherHomePage />);
-    await waitFor(() => expect(screen.getByRole('button', { name: /קבוצות/ })).toHaveTextContent('1'));
-    expect(screen.getByRole('button', { name: /קורסים/ })).toHaveTextContent('1');
-    expect(screen.getByRole('button', { name: /ממתינות לבדיקה/ })).toHaveTextContent('5');
+    await waitFor(() => expect(screen.getByRole('link', { name: /קבוצות/ })).toHaveTextContent('1'));
+    expect(screen.getByRole('link', { name: /קורסים/ })).toHaveTextContent('1');
+    expect(screen.getByRole('link', { name: /ממתינות לבדיקה/ })).toHaveTextContent('5');
   });
 
   it('shows the empty review-queue message when there is nothing pending', async () => {
@@ -89,10 +88,8 @@ describe('TeacherHomePage', () => {
   it('navigates to the groups and courses pages from the KPI tiles', async () => {
     renderWithProviders(<TeacherHomePage />);
     await screen.findByText(/שלום, שרה/);
-    await userEvent.click(screen.getByRole('button', { name: /קבוצות/ }));
-    expect(navigate).toHaveBeenCalledWith('/teacher/groups');
-    await userEvent.click(screen.getByRole('button', { name: /קורסים/ }));
-    expect(navigate).toHaveBeenCalledWith('/teacher/courses');
+    expect(screen.getByRole('link', { name: /קבוצות/ })).toHaveAttribute('href', '/teacher/groups');
+    expect(screen.getByRole('link', { name: /קורסים/ })).toHaveAttribute('href', '/teacher/courses');
   });
 
   it('opens the submission itself from a review-queue row, not the grades report', async () => {
@@ -102,8 +99,8 @@ describe('TeacherHomePage', () => {
       assignmentTitle: 'תרגיל', submittedAt: '2026-10-20T10:00:00Z', isLate: false,
     }] } } });
     renderWithProviders(<TeacherHomePage />);
-    await userEvent.click(await screen.findByRole('button', { name: 'סקירה' }));
-    expect(navigate).toHaveBeenCalledWith(submissionPath('l3', 'a7', 's9'));
+    // A real link, so a middle click or ctrl+click opens the submission in a new tab.
+    expect(await screen.findByRole('link', { name: 'סקירה' })).toHaveAttribute('href', submissionPath('l3', 'a7', 's9'));
   });
 
   describe('review-queue status', () => {
@@ -140,11 +137,10 @@ describe('TeacherHomePage', () => {
         { id: 'st1', name: 'מירי כהן', email: 'miri@x.com', groupNames: ['כיתה א'] },
       ] } } });
       renderWithProviders(<TeacherHomePage />, { initialEntries: [`/teacher?q=${encodeURIComponent('מירי')}`] });
-      const result = await screen.findByRole('button', { name: /מירי כהן/ });
+      const result = await screen.findByRole('link', { name: /מירי כהן/ });
       expect(searchStudents).toHaveBeenCalledWith('מירי');
       expect(result).toHaveTextContent('כיתה א');
-      await userEvent.click(result);
-      expect(navigate).toHaveBeenCalledWith('/teacher/students/st1');
+      expect(result).toHaveAttribute('href', '/teacher/students/st1');
     });
 
     it('says when no student matches', async () => {

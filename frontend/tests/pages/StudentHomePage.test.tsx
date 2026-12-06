@@ -31,14 +31,13 @@ describe('StudentHomePage', () => {
     expect(await screen.findByText('לא שויכת לאף קורס עדיין')).toBeInTheDocument();
   });
 
-  it('renders a card per course and navigates on click', async () => {
+  it('renders a card per course, each a link to the course', async () => {
     coursesList.mockResolvedValue({ data: { data: { courses: [
       { id: 'c1', name: 'קורס א', lessonCount: 3, hidden: false, groupId: 'g1', createdAt: '' },
     ] } } });
     renderWithProviders(<StudentHomePage />);
     const card = await screen.findByText('קורס א');
-    await userEvent.click(card);
-    expect(navigate).toHaveBeenCalledWith('/student/courses/c1');
+    expect(card.closest('a')).toHaveAttribute('href', '/student/courses/c1');
   });
 
   it('shows the pending-assignments badge and list', async () => {
