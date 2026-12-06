@@ -14,6 +14,16 @@ const COLUMNS = [
   { col: 'C', name: 'שם משתמש GitHub', required: false, note: 'או קישור לפרופיל, אפשר להשאיר ריק' },
 ];
 
+const countLabel = (n: number, one: string, many: string) => (n === 1 ? one : `${n} ${many}`);
+
+/** One sentence on what an import changed: students added and names updated. */
+function importSummary({ toAdd, namesUpdated }: StudentImportResult): string {
+  const parts: string[] = [];
+  if (toAdd > 0) parts.push(toAdd === 1 ? 'נוספה תלמידה אחת' : `נוספו ${toAdd} תלמידות`);
+  if (namesUpdated > 0) parts.push(namesUpdated === 1 ? 'עודכן שם של תלמידה אחת' : `עודכנו שמות של ${namesUpdated} תלמידות`);
+  return parts.length ? parts.join(', ') : 'לא בוצעו שינויים';
+}
+
 interface Props {
   groupId: string;
   onDone: () => void;
@@ -52,10 +62,10 @@ export function StudentsImportPanel({ groupId, onDone }: Props) {
       if (result.errors.length > 0) {
         // Something changed since the check (e.g. a row failed to save) — keep the list on screen.
         setCheck(result);
-        toast.success(`נוספו ${result.toAdd} תלמידות`);
+        toast.success(importSummary(result));
         return;
       }
-      toast.success(result.toAdd === 1 ? 'נוספה תלמידה אחת' : `נוספו ${result.toAdd} תלמידות`);
+      toast.success(importSummary(result));
       onDone();
     },
     onError: (e) => setError(getApiErrorMessage(e, 'הייבוא נכשל')),
@@ -68,6 +78,7 @@ export function StudentsImportPanel({ groupId, onDone }: Props) {
   }
 
   const errorCount = check?.errors.length ?? 0;
+  const hasChanges = !!check && (check.toAdd > 0 || check.namesUpdated > 0);
 
   return (
     <div className="space-y-3">
@@ -125,6 +136,16 @@ export function StudentsImportPanel({ groupId, onDone }: Props) {
               <CheckCircle2 size={15} />
               {check.dryRun ? `${check.toAdd} תלמידות תקינות יתווספו לקבוצה` : `נוספו ${check.toAdd} תלמידות`}
             </li>
+            {check.namesUpdated > 0 && (
+              <li className="flex items-center gap-1.5 text-sage">
+                <CheckCircle2 size={15} />
+                {check.dryRun
+                  ? check.namesUpdated === 1
+                    ? 'שם של תלמידה קיימת יתעדכן לפי הקובץ (לפי כתובת האימייל)'
+                    : `${check.namesUpdated} שמות של תלמידות קיימות יתעדכנו לפי הקובץ (לפי כתובת האימייל)`
+                  : `עודכנו ${countLabel(check.namesUpdated, 'שם אחד', 'שמות')} לפי הקובץ`}
+              </li>
+            )}
             {check.alreadyInGroup > 0 && (
               <li className="flex items-center gap-1.5 text-ink/60">
                 <Info size={15} /> {check.alreadyInGroup} כבר נמצאות בקבוצה - ידולגו
@@ -145,22 +166,24 @@ export function StudentsImportPanel({ groupId, onDone }: Props) {
 
           {check.dryRun ? (
             <div className="flex flex-wrap gap-2">
-              {check.toAdd > 0 && (
+              {hasChanges && (
                 <Button size="sm" loading={runImport.isPending} onClick={() => runImport.mutate()}>
-                  {errorCount > 0
-                    ? `הוסיפי רק את ${check.toAdd} השורות התקינות`
-                    : check.toAdd === 1 ? 'הוסיפי תלמידה אחת' : `הוסיפי ${check.toAdd} תלמידות`}
+                  {check.toAdd === 0
+                    ? 'עדכני את השמות'
+                    : errorCount > 0
+                      ? `הוסיפי רק את ${check.toAdd} השורות התקינות`
+                      : check.toAdd === 1 ? 'הוסיפי תלמידה אחת' : `הוסיפי ${check.toAdd} תלמידות`}
                 </Button>
               )}
               <Button size="sm" variant="outline" onClick={reset} disabled={runImport.isPending}>
-                {errorCount > 0 ? 'לא להוסיף - אתקן את הקובץ' : check.toAdd > 0 ? 'ביטול' : 'בחירת קובץ אחר'}
+                {errorCount > 0 ? 'לא להוסיף - אתקן את הקובץ' : hasChanges ? 'ביטול' : 'בחירת קובץ אחר'}
               </Button>
             </div>
           ) : (
             <Button size="sm" variant="outline" onClick={onDone}>סגירה</Button>
           )}
-          {check.dryRun && check.toAdd === 0 && (
-            <p className="text-xs text-ink/60">אין בקובץ תלמידות להוספה. יש לתקן את השורות ולהעלות שוב.</p>
+          {check.dryRun && !hasChanges && (
+            <p className="text-xs text-ink/60">אין בקובץ תלמידות להוספה או לעדכון. יש לתקן את השורות ולהעלות שוב.</p>
           )}
         </div>
       )}

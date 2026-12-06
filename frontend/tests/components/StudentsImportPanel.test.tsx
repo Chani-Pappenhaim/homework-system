@@ -11,7 +11,7 @@ vi.mock('@/api/groups.api', () => ({
 import { groupsApi } from '@/api/groups.api';
 const importStudents = groupsApi.importStudents as unknown as ReturnType<typeof vi.fn>;
 
-const reply = (data: object) => ({ data: { data: { dryRun: true, totalRows: 0, toAdd: 0, alreadyInGroup: 0, errors: [], ...data } } });
+const reply = (data: object) => ({ data: { data: { dryRun: true, totalRows: 0, toAdd: 0, alreadyInGroup: 0, namesUpdated: 0, errors: [], ...data } } });
 
 async function pickFile(container: HTMLElement) {
   const file = new File(['x'], 'students.xlsx');
@@ -73,6 +73,18 @@ describe('StudentsImportPanel', () => {
     const { container } = renderWithProviders(<StudentsImportPanel groupId="g1" onDone={onDone} />);
     await pickFile(container);
     await userEvent.click(await screen.findByRole('button', { name: 'הוסיפי 2 תלמידות' }));
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+  });
+
+  it('reports how many existing names will be updated and lets the teacher apply only that', async () => {
+    const onDone = vi.fn();
+    importStudents
+      .mockResolvedValueOnce(reply({ totalRows: 2, toAdd: 0, alreadyInGroup: 2, namesUpdated: 2 }))
+      .mockResolvedValueOnce(reply({ dryRun: false, totalRows: 2, toAdd: 0, alreadyInGroup: 2, namesUpdated: 2 }));
+    const { container } = renderWithProviders(<StudentsImportPanel groupId="g1" onDone={onDone} />);
+    await pickFile(container);
+    expect(await screen.findByText(/2 שמות של תלמידות קיימות יתעדכנו/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'עדכני את השמות' }));
     await waitFor(() => expect(onDone).toHaveBeenCalled());
   });
 });

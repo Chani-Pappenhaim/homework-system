@@ -94,6 +94,20 @@ describe('groups.service', () => {
       expect(p.user.create).not.toHaveBeenCalled();
       expect(p.studentGroup.create).toHaveBeenCalledWith({ data: { studentId: 'existing', groupId: 'g1' } });
       expect(r.warning).toContain('Old Name');
+      expect(p.user.update).toHaveBeenCalledWith({ where: { id: 'existing' }, data: { name: 'New Name' } });
+      expect(r.name).toBe('New Name');
+    });
+
+    it('keeps the stored name when the new one is blank or identical', async () => {
+      p.user.findUnique.mockResolvedValue({ id: 'existing', name: 'Same', role: 'STUDENT' });
+      p.studentGroup.findUnique.mockResolvedValue(null);
+      p.studentGroup.create.mockResolvedValue({});
+      p.user.update.mockClear();
+      const blank = await addStudent('g1', '   ', 'a@x.com');
+      const same = await addStudent('g1', 'Same', 'a@x.com');
+      expect(p.user.update).not.toHaveBeenCalled();
+      expect(blank.name).toBe('Same');
+      expect(same.warning).toBeUndefined();
     });
 
     it('creates a STUDENT with default password + githubUsername and links to group', async () => {
@@ -347,8 +361,37 @@ describe('groups.service', () => {
       expect(p.studentGroup.create).toHaveBeenCalledTimes(1);
     });
 
+    it('renames an existing student matched by email (case-insensitive), also when already in the group', async () => {
+      p.user.findUnique.mockResolvedValue({ id: 's1', name: 'Old', role: 'STUDENT' });
+      p.studentGroup.findUnique.mockResolvedValue({ studentId: 's1', groupId: 'g1' });
+      p.user.update.mockClear();
+      const r = await importStudents('g1', await xlsxBuffer([['New', 'A@X.com', null]]));
+      expect(p.user.findUnique).toHaveBeenCalledWith({ where: { email: 'a@x.com' } });
+      expect(p.user.update).toHaveBeenCalledWith({ where: { id: 's1' }, data: { name: 'New' } });
+      expect(r).toMatchObject({ toAdd: 0, alreadyInGroup: 1, namesUpdated: 1 });
+    });
+
+    it('a dry run counts the renames without writing, and an identical name is not counted', async () => {
+      p.user.findUnique
+        .mockResolvedValueOnce({ id: 's1', name: 'Old', role: 'STUDENT' })
+        .mockResolvedValueOnce({ id: 's2', name: 'Same', role: 'STUDENT' });
+      p.studentGroup.findUnique.mockResolvedValue(null);
+      p.user.update.mockClear();
+      const r = await importStudents('g1', await xlsxBuffer([['New', 'a@x.com', null], ['Same', 'b@x.com', null]]), { dryRun: true });
+      expect(r).toMatchObject({ toAdd: 2, namesUpdated: 1 });
+      expect(p.user.update).not.toHaveBeenCalled();
+    });
+
+    it('never renames a teacher account found by email', async () => {
+      p.user.findUnique.mockResolvedValue({ id: 't1', name: 'Teacher', role: 'ADMIN' });
+      p.user.update.mockClear();
+      const r = await importStudents('g1', await xlsxBuffer([['Other', 't@x.com', null]]));
+      expect(p.user.update).not.toHaveBeenCalled();
+      expect(r.namesUpdated).toBe(0);
+    });
+
     it('counts an already-enrolled student as skipped, not imported', async () => {
-      p.user.findUnique.mockResolvedValue({ id: 's1', role: 'STUDENT' });
+      p.user.findUnique.mockResolvedValue({ id: 's1', name: 'A', role: 'STUDENT' });
       p.studentGroup.findUnique.mockResolvedValue({ studentId: 's1', groupId: 'g1' });
       const buf = await xlsxBuffer([['A', 'a@x.com', 'gh']]);
       const r = await importStudents('g1', buf);

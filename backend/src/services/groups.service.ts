@@ -106,10 +106,13 @@ export async function addStudent(groupId: string, name: string, email: string, g
     if (alreadyInGroup) throw new AppError('Student with this email already in group', 'תלמידה עם המייל הזה כבר נמצאת בקבוצה זו', 409);
 
     await prisma.studentGroup.create({ data: { studentId: existing.id, groupId } });
-    const warning = existing.name !== name
-      ? `קיימת כבר תלמידה עם המייל הזה בשם "${existing.name}" - היא נוספה לקבוצה, השם החדש לא נשמר`
+    const newName = name?.trim();
+    const renamed = !!newName && newName !== existing.name;
+    if (renamed) await prisma.user.update({ where: { id: existing.id }, data: { name: newName } });
+    const warning = renamed
+      ? `קיימת כבר תלמידה עם המייל הזה בשם "${existing.name}" - היא נוספה לקבוצה והשם עודכן ל"${newName}"`
       : undefined;
-    return { id: existing.id, name: existing.name, email: existing.email, githubUsername: existing.githubUsername, warning };
+    return { id: existing.id, name: renamed ? newName : existing.name, email: existing.email, githubUsername: existing.githubUsername, warning };
   }
 
   const group = await prisma.group.findUnique({ where: { id: groupId }, select: { emailNotificationsDefault: true } });
@@ -233,6 +236,8 @@ export type StudentImportResult = {
   toAdd: number;
   /** Rows whose student is already in the group. */
   alreadyInGroup: number;
+  /** Existing students whose name differs from the sheet — renamed already, or to be renamed when dryRun. */
+  namesUpdated: number;
   /** One line per row that is not imported, in Hebrew, starting with its row number. */
   errors: string[];
 };
@@ -285,6 +290,7 @@ export async function importStudents(groupId: string, buffer: Buffer, { dryRun =
 
   let toAdd = 0;
   let alreadyInGroup = 0;
+  let namesUpdated = 0;
   const hashed = dryRun ? '' : await bcrypt.hash('12345678', 12);
 
   for (const { rowNumber, name, email, githubUsername } of rows) {
@@ -294,6 +300,11 @@ export async function importStudents(groupId: string, buffer: Buffer, { dryRun =
         errors.push({ rowNumber, message: `${email} שייך לחשבון של מורה ולא של תלמידה` });
         continue;
       }
+      // The sheet is the newer source for an existing student's name; it is never blank here.
+      const renamed = !!user && user.name !== name;
+      if (user && renamed && !dryRun) await prisma.user.update({ where: { id: user.id }, data: { name } });
+      if (renamed) namesUpdated++;
+
       const inGroup = user && await prisma.studentGroup.findUnique({
         where: { studentId_groupId: { studentId: user.id, groupId } },
       });
@@ -318,7 +329,7 @@ export async function importStudents(groupId: string, buffer: Buffer, { dryRun =
   }
 
   errors.sort((a, b) => a.rowNumber - b.rowNumber);
-  return { dryRun, totalRows, toAdd, alreadyInGroup, errors: errors.map((e) => `שורה ${e.rowNumber}: ${e.message}`) };
+  return { dryRun, totalRows, toAdd, alreadyInGroup, namesUpdated, errors: errors.map((e) => `שורה ${e.rowNumber}: ${e.message}`) };
 }
 
 export function buildStudentImportTemplate() {
@@ -332,7 +343,7 @@ export function buildStudentImportTemplate() {
       'עמודה A - שם מלא - חובה',
       'עמודה B - אימייל - חובה. כל אימייל פעם אחת בקובץ',
       'עמודה C - שם משתמש GitHub או קישור לפרופיל - רשות, אפשר להשאיר ריק',
-      'תלמידה שכבר יש לה חשבון מצורפת לקבוצה עם החשבון הקיים. תלמידה חדשה מקבלת סיסמה זמנית 12345678.',
+      'תלמידה שכבר יש לה חשבון (לפי האימייל) מצורפת לקבוצה עם החשבון הקיים, והשם שלה מתעדכן לשם שבקובץ. תלמידה חדשה מקבלת סיסמה זמנית 12345678.',
       'לפני ההוספה תוצג בדיקה של הקובץ עם כל השגיאות, ואפשר לבחור להוסיף רק את השורות התקינות.',
     ],
   );
