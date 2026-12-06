@@ -29,7 +29,7 @@ function Avatar({ name, src, size = 'md', className }: AvatarProps) {
   const base = cn('inline-grid shrink-0 place-items-center overflow-hidden rounded-full', SIZES[size], className);
 
   if (src && !failed) {
-    return <img src={apiFileUrl(src)} alt={name} className={cn(base, 'object-cover')} onError={() => setFailed(true)} />;
+    return <img key={src} src={apiFileUrl(src)} alt={name} className={cn(base, 'object-cover')} onError={() => setFailed(true)} />;
   }
   return (
     <span role="img" aria-label={name} className={cn(base, avatarColor(name), 'font-semibold text-sheet')}>

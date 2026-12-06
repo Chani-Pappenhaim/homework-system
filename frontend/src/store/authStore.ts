@@ -10,6 +10,8 @@ interface AuthState {
    */
   status: 'loading' | 'ready';
   setAuth: (user: UserDTO, token: string) => void;
+  /** Replaces the stored user (e.g. after a profile edit) and leaves the session token alone. */
+  setUser: (user: UserDTO) => void;
   setAccessToken: (token: string) => void;
   setReady: () => void;
   clearAuth: () => void;
@@ -20,6 +22,7 @@ const useAuthStore = create<AuthState>((set) => ({
   accessToken: null,
   status: 'loading',
   setAuth: (user, accessToken) => set({ user, accessToken, status: 'ready' }),
+  setUser: (user) => set({ user }),
   setAccessToken: (accessToken) => set({ accessToken }),
   setReady: () => set({ status: 'ready' }),
   clearAuth: () => set({ user: null, accessToken: null, status: 'ready' }),

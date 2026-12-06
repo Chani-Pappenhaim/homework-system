@@ -1,4 +1,5 @@
 import { cloudinary } from '../config/cloudinary';
+import crypto from 'crypto';
 import { signFileToken } from './jwt';
 
 /** Recovers a non-ASCII filename (e.g. Hebrew) that multer decodes as latin1 instead of utf8. */
@@ -135,11 +136,17 @@ export function submissionFileLink(
   return fileDownloadPath(submission.id, extension, signFileToken({ fileId: submission.id, kind: 'submission', userId }));
 }
 
-/** The session-bound download link `viewerId` opens `user`'s profile picture by; null without one. */
+/**
+ * The session-bound download link `viewerId` opens `user`'s profile picture by; null without one.
+ * The path is the same for every picture the user ever has, so the link also carries a short
+ * fingerprint of the stored picture: a new picture is always a new address and a browser or
+ * proxy can never answer it with the previous image.
+ */
 export function avatarLink(user: { id: string; avatarUrl: string | null }, viewerId: string): string | null {
   if (!user.avatarUrl) return null;
   const token = signFileToken({ fileId: user.id, kind: 'avatar', userId: viewerId });
-  return fileDownloadPath(user.id, fileExtension({ url: user.avatarUrl }), token);
+  const version = crypto.createHash('sha1').update(user.avatarUrl).digest('hex').slice(0, 10);
+  return `${fileDownloadPath(user.id, fileExtension({ url: user.avatarUrl }), token)}&v=${version}`;
 }
 
 // Older uploads have no extension in the URL, so fall back to the stored name.

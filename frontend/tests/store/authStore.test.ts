@@ -30,6 +30,15 @@ describe('authStore', () => {
     expect(s.user).toEqual(user);
   });
 
+  it('setUser replaces only the user, so a token refreshed meanwhile is not overwritten', () => {
+    useAuthStore.getState().setAuth(user, 'old');
+    useAuthStore.getState().setAccessToken('refreshed');
+    useAuthStore.getState().setUser({ ...user, avatarUrl: '/files/download/u1/file.png?token=t&v=abc' });
+    const s = useAuthStore.getState();
+    expect(s.accessToken).toBe('refreshed');
+    expect(s.user?.avatarUrl).toBe('/files/download/u1/file.png?token=t&v=abc');
+  });
+
   it('clearAuth resets user and token', () => {
     useAuthStore.getState().setAuth(user, 'tok');
     useAuthStore.getState().clearAuth();

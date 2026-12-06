@@ -70,6 +70,18 @@ describe('avatarLink', () => {
     const link = avatarLink({ id: 'u1', avatarUrl: 'https://res.cloudinary.com/x/image/upload/v1/avatars/a.png' }, 'viewer');
     expect(link).toMatch(/^\/files\/download\/u1\/file\.png\?token=/);
   });
+
+  it('gives a new picture a new address even when the link is signed in the same second', () => {
+    const at = (name: string) => avatarLink({ id: 'u1', avatarUrl: `https://res.cloudinary.com/x/image/upload/v1/avatars/${name}.png` }, 'u1');
+    vi.useFakeTimers();
+    try {
+      expect(at('a')).toBe(at('a'));
+      expect(at('a')).not.toBe(at('b'));
+      expect(at('a')).toMatch(/&v=[0-9a-f]{10}$/);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe('uploadBuffer', () => {

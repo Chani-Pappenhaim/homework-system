@@ -11,13 +11,14 @@ import { getApiErrorMessage } from '@/lib/errors';
 
 /** The signed-in user's profile picture, with buttons to replace or remove it. */
 export function AvatarEditor() {
-  const { user, accessToken, setAuth } = useAuthStore();
+  const user = useAuthStore((s) => s.user);
+  const setUser = useAuthStore((s) => s.setUser);
   const toast = useToast();
   const fileInput = useRef<HTMLInputElement>(null);
 
   // The reply carries the user with her new picture link; the store feeds every Avatar on screen.
   const onSaved = (message: string) => (res: Awaited<ReturnType<typeof authApi.updateAvatar>>) => {
-    if (accessToken) setAuth(res.data.data.user, accessToken);
+    setUser(res.data.data.user);
     toast.success(message);
   };
 

@@ -14,7 +14,7 @@ import { usePageTitle } from '@/hooks/usePageTitle';
 
 export default function ProfilePage() {
   usePageTitle('הפרופיל שלי');
-  const { user, accessToken, setAuth } = useAuthStore();
+  const { user, setUser } = useAuthStore();
   const toast = useToast();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -33,7 +33,7 @@ export default function ProfilePage() {
     mutationFn: () => authApi.updateMe({ name, email, githubUsername, emailNotifications }),
     onSuccess: (res) => {
       const { user: updated, emailChanged } = res.data.data;
-      if (accessToken) setAuth(updated, accessToken);
+      setUser(updated);
       toast.success(emailChanged ? 'נשמר - שלחנו קישור אימות לכתובת החדשה' : 'הפרטים נשמרו');
     },
     onError: (err) => toast.error(getApiErrorMessage(err, 'שגיאה בשמירת הפרטים')),
