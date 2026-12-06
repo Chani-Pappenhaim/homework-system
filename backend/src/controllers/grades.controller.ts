@@ -4,7 +4,6 @@ import * as gradesSummary from '../services/grades-summary.service';
 import * as settingsService from '../services/settings.service';
 import * as gradesImportService from '../services/grades-import.service';
 import { sendError } from '../utils/http';
-import { AppError } from '../utils/errors';
 import { dayRangeQuery } from '../utils/date-range';
 import { contentDisposition } from '../utils/mime';
 import { assignmentLabel, dayRangeLabel, downloadFileName } from '../utils/download-name';
@@ -93,15 +92,11 @@ export async function exportReport(req: Request, res: Response) {
   }
 }
 
-/** A course's grades as a summary table: a row per student, a column per assignment. */
+/** The grades as a summary table: a row per student, a column per assignment, for the chosen course or for every course in scope. */
 export async function exportCourseSummary(req: Request, res: Response) {
   try {
     const filters = reportFilters(req);
-    if (!filters.courseId) {
-      sendError(res, new AppError('courseId is required', 'יש לבחור קורס לדוח המסכם', 400));
-      return;
-    }
-    const { buffer, label } = await gradesSummary.exportCourseSummary(filters.courseId, filters);
+    const { buffer, label } = await gradesSummary.exportGradesSummary(filters);
     const name = downloadFileName(['ציונים', label, dayRangeLabel(filters)], 'xlsx');
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', contentDisposition(name, 'attachment'));
