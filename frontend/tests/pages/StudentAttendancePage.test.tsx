@@ -28,6 +28,8 @@ beforeEach(() => {
 describe('Student AttendancePage', () => {
   it('shows the rate, each meeting\'s status and the homework she did', async () => {
     renderWithProviders(<AttendancePage />);
+    // Courses are listed alphabetically, so Node comes first; open React for its record.
+    await userEvent.click(await screen.findByRole('tab', { name: 'React' }));
     expect(await screen.findByText('70%')).toBeInTheDocument();
     expect(screen.getByText('Hooks')).toBeInTheDocument();
     expect(screen.getAllByText('חסרה').length).toBeGreaterThan(0);
@@ -35,10 +37,11 @@ describe('Student AttendancePage', () => {
     expect(screen.getByText('תרגיל').closest('li')).toHaveTextContent('בוצע');
   });
 
-  it('switches between courses', async () => {
+  it('opens the first course alphabetically and switches between courses', async () => {
     renderWithProviders(<AttendancePage />);
-    await userEvent.click(await screen.findByRole('tab', { name: 'Node' }));
-    expect(screen.getByText('עוד לא נרשמה נוכחות בקורס הזה.')).toBeInTheDocument();
+    expect(await screen.findByText('עוד לא נרשמה נוכחות בקורס הזה.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('tab', { name: 'React' }));
+    expect(await screen.findByText('70%')).toBeInTheDocument();
   });
 
   it('says so when nothing was recorded anywhere', async () => {
