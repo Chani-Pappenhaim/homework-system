@@ -195,10 +195,28 @@ const summaryInclude = (viewer: Viewer) => ({
   entries: { where: visibleEntriesWhere(viewer), orderBy: { createdAt: 'desc' as const }, take: 1, include: { author: authorSelect } },
 });
 
-/** The teacher's inbox: one row per thread, however many students it went to. */
-export async function getAllMessages(teacherId = '') {
+export const MAX_SEARCH_LENGTH = 100;
+
+/** Threads matching a search text: in a message, the subject, a student's name or email, or the group's name. */
+export function threadSearchWhere(search: unknown): Prisma.MessageThreadWhereInput {
+  const text = typeof search === 'string' ? search.trim().slice(0, MAX_SEARCH_LENGTH) : '';
+  if (!text) return {};
+  const contains = { contains: text, mode: 'insensitive' as const };
+  return {
+    OR: [
+      { subject: contains },
+      { entries: { some: { content: contains } } },
+      { group: { is: { OR: [{ name: contains }, { seminar: contains }] } } },
+      { participants: { some: { student: { OR: [{ name: contains }, { email: contains }] } } } },
+    ],
+  };
+}
+
+/** The teacher's inbox: one row per thread, however many students it went to; `search` narrows it down. */
+export async function getAllMessages(teacherId = '', search?: unknown) {
   const viewer = teacherViewer(teacherId);
   const threads = await prisma.messageThread.findMany({
+    where: threadSearchWhere(search),
     orderBy: { createdAt: 'desc' },
     include: {
       ...summaryInclude(viewer),
@@ -267,7 +285,28 @@ export async function getThread(viewer: Viewer, threadId: string) {
     throw notFound();
   }
   if (viewer.role === 'STUDENT' && thread.entries.length === 0) throw notFound();
-  return toThreadDetail(viewer, thread, thread.participants, thread.entries as EntryRow[]);
+  const detail = toThreadDetail(viewer, thread, thread.participants, thread.entries as EntryRow[]);
+  return viewer.role === 'TEACHER'
+    ? { ...detail, assignment: await lateRequestTarget(thread.assignmentId, thread.participants.map((p) => p.studentId)) }
+    : detail;
+}
+
+/**
+ * What a late-submission request is about, so the teacher can jump straight to
+ * it: the assignment, and the student's submission when she has already made one.
+ */
+async function lateRequestTarget(assignmentId: string | null, studentIds: string[]) {
+  if (!assignmentId || studentIds.length !== 1) return null;
+  const assignment = await prisma.assignment.findUnique({
+    where: { id: assignmentId },
+    select: { id: true, title: true, lessonId: true },
+  });
+  if (!assignment) return null;
+  const submission = await prisma.submission.findUnique({
+    where: { assignmentId_studentId: { assignmentId, studentId: studentIds[0] } },
+    select: { id: true },
+  });
+  return { ...assignment, submissionId: submission?.id ?? null };
 }
 
 // ---------------------------------------------------------------------------
