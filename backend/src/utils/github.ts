@@ -50,6 +50,15 @@ export async function getRepoStatus(owner: string, repo: string): Promise<RepoSt
 }
 
 /**
+ * Checks a repo has a tag. 'unknown' means GitHub could not answer, so the tag
+ * was not verified either way.
+ */
+export async function getTagStatus(owner: string, repo: string, tag: string): Promise<RepoStatus> {
+  const path = `${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
+  return statusFrom(`https://api.github.com/repos/${path}/git/ref/tags/${encodeURIComponent(tag)}`, { headers: githubHeaders() });
+}
+
+/**
  * Accepts either a bare repo name or a pasted repo URL ("https://github.com/me/repo.git")
  * and returns just the repo name.
  */

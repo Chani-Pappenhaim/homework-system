@@ -16,6 +16,8 @@ export const FILE_TYPE_PRESETS = [
 export interface SubmissionTypes {
   allowGithub: boolean;
   allowFile: boolean;
+  /** Both methods are allowed and both are expected from the student. */
+  requireBoth: boolean;
   /** Empty means any file type. */
   allowedTypes: string[];
 }
@@ -24,7 +26,7 @@ export function SubmissionTypePicker({ value, onChange }: {
   value: SubmissionTypes;
   onChange: (next: SubmissionTypes) => void;
 }) {
-  const { allowGithub, allowFile, allowedTypes } = value;
+  const { allowGithub, allowFile, requireBoth, allowedTypes } = value;
   const anyType = allowedTypes.length === 0;
   const presetExts: string[] = FILE_TYPE_PRESETS.flatMap((p) => [...p.exts]);
   const otherExts = allowedTypes.filter((t) => !presetExts.includes(t));
@@ -60,6 +62,25 @@ export function SubmissionTypePicker({ value, onChange }: {
           העלאת קובץ
         </button>
       </div>
+
+      {allowGithub && allowFile && (
+        <div className="flex flex-col gap-2 rounded-input border border-rule bg-ground/40 p-3">
+          <p className="text-xs font-medium text-ink/70">מה נדרש מהתלמידה?</p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={chip(!requireBoth)} onClick={() => onChange({ ...value, requireBoth: false })}>
+              אחד מהם מספיק (קישור או קובץ)
+            </button>
+            <button type="button" className={chip(requireBoth)} onClick={() => onChange({ ...value, requireBoth: true })}>
+              שניהם (קישור וגם קובץ)
+            </button>
+          </div>
+          {requireBoth && (
+            <p className="text-[11px] text-ink/55">
+              תלמידה שהגישה רק אחד מהשניים תקבל חלק יחסי מציון ההגשה (חצי, אם הגישה אחד משניים), והבדיקה האוטומטית תקרא את שניהם.
+            </p>
+          )}
+        </div>
+      )}
 
       {allowFile && (
         <div className="flex flex-col gap-2 rounded-input border border-rule bg-ground/40 p-3">

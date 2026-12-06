@@ -241,7 +241,7 @@ export async function copyLesson(lessonId: string, targetCourseId?: string) {
         data: {
           lessonId: created.id,
           title: a.title, description: a.description, deadline: upcomingDeadline(a.deadline),
-          allowedTypes: a.allowedTypes, allowGithub: a.allowGithub, allowFile: a.allowFile,
+          allowedTypes: a.allowedTypes, allowGithub: a.allowGithub, allowFile: a.allowFile, requireBoth: a.requireBoth,
           requirements: a.requirements ?? undefined, aiInstructions: a.aiInstructions,
           aiReviewEnabled: a.aiReviewEnabled, aiReviewLarge: a.aiReviewLarge,
           aiGitFromTag: a.aiGitFromTag, aiGitToTag: a.aiGitToTag,

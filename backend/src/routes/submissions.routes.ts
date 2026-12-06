@@ -23,6 +23,8 @@ router.patch('/:id/ai-review', requireRole('ADMIN'), submissionsController.updat
 router.post('/:id/allow-extra-ai', requireRole('ADMIN'), submissionsController.allowExtraAiReview);
 // Unlocks a checked submission so the student can delete or replace it.
 router.post('/:id/allow-changes', requireRole('ADMIN'), submissionsController.setChangesAllowed);
+// Clears the late mark of a submission, or puts it back.
+router.post('/:id/late', requireRole('ADMIN'), submissionsController.setLate);
 router.post('/:id/restore-ai-score', requireRole('ADMIN'), submissionsController.restoreAiScore);
 router.post('/:id/approve-content', requireRole('ADMIN'), submissionsController.approveContentScore);
 router.post('/:id/unapprove-content', requireRole('ADMIN'), submissionsController.unapproveContentScore);

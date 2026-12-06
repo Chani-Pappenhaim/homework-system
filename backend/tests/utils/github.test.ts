@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { getRepoStatus, githubHeaders, normalizeRepoName, parseRepoRef } from '../../src/utils/github';
+import { getRepoStatus, getTagStatus, githubHeaders, normalizeRepoName, parseRepoRef } from '../../src/utils/github';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -77,5 +77,20 @@ describe('parseRepoRef', () => {
     expect(parseRepoRef('my repo')).toBeNull();
     expect(parseRepoRef('a/b/c')).toBeNull();
     expect(parseRepoRef('https://gitlab.com/dina/x')).toBeNull();
+  });
+});
+
+describe('getTagStatus', () => {
+  it('asks GitHub for the tag ref and maps the answer', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: true, status: 200 })
+      .mockResolvedValueOnce({ ok: false, status: 404 })
+      .mockResolvedValueOnce({ ok: false, status: 403 });
+    vi.stubGlobal('fetch', fetchMock);
+    expect(await getTagStatus('dina', 'a', 'part1')).toBe('exists');
+    expect(fetchMock.mock.calls[0][0]).toBe('https://api.github.com/repos/dina/a/git/ref/tags/part1');
+    expect(await getTagStatus('dina', 'a', 'part2')).toBe('missing');
+    expect(await getTagStatus('dina', 'a', 'part3')).toBe('unknown');
   });
 });

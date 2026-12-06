@@ -275,6 +275,25 @@ describe('assignments.service hardening', () => {
     expect(p.grade.update).toHaveBeenCalledWith({ where: { submissionId: 's1' }, data: { submissionScore: 100 } });
   });
 
+  it('rescores automatic scores when both parts become required, leaving lateness and her own grades alone', async () => {
+    const before = { deadline: new Date('2099-01-01'), allowGithub: true, allowFile: true, requireBoth: false };
+    p.assignment.findUnique.mockResolvedValue(before);
+    p.assignment.update.mockResolvedValue({ id: 'a1', ...before, requireBoth: true });
+    p.submission.findMany.mockResolvedValue([
+      { id: 's1', submittedAt: new Date('2098-12-01'), isLate: false, checklist: null, githubUrl: 'g', fileUrl: null, grade: { gradedById: null, submissionScore: 100 } },
+      { id: 's2', submittedAt: new Date('2098-12-01'), isLate: false, checklist: null, githubUrl: 'g', fileUrl: 'f', grade: { gradedById: null, submissionScore: 100 } },
+      { id: 's3', submittedAt: new Date('2098-12-01'), isLate: false, checklist: null, githubUrl: 'g', fileUrl: null, grade: { gradedById: 't1', submissionScore: 90 } },
+    ]);
+    await updateAssignment('a1', { requireBoth: true });
+    expect(p.submission.update).not.toHaveBeenCalled();
+    expect(p.grade.update).toHaveBeenCalledTimes(1);
+    expect(p.grade.update).toHaveBeenCalledWith({ where: { submissionId: 's1' }, data: { submissionScore: 50 } });
+  });
+
+  it('rejects a requireBoth that is not true or false', async () => {
+    await expect(updateAssignment('a1', { requireBoth: 'yes' as any })).rejects.toMatchObject({ status: 400 });
+  });
+
   it('recomputes the score of a submission that stays late, by the new number of days', async () => {
     p.appSettings.findUnique.mockResolvedValueOnce({ latePenaltyPerDay: 3, latePenaltyMax: 100 });
     p.assignment.findUnique.mockResolvedValue({ deadline: new Date('2099-01-10T12:00:00Z') });

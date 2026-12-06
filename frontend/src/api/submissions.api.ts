@@ -1,12 +1,12 @@
 import api from './axios';
 import { uploadSignedThenRegister } from './signed-upload';
+import { isVideoName } from '@/lib/submission-method';
 import type { MySubmission, PendingAssignment, SubmissionDTO } from '@/types';
 
 /** Videos are the one submission type large enough to threaten the backend's memory limit. */
 export function isVideoFile(file: File): boolean {
   if (file.type.startsWith('video/')) return true;
-  const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
-  return ['mp4', 'mov', 'avi', 'mkv', 'webm', 'wmv', 'm4v'].includes(ext);
+  return isVideoName(file.name);
 }
 
 /** Per-row outcome of an Excel submissions import; each error names its sheet row. */
@@ -60,6 +60,10 @@ export const submissionsApi = {
 
   get: (id: string) =>
     api.get<{ success: true; data: { submission: SubmissionDTO } }>(`/submissions/${id}`),
+
+  /** The teacher clears the late mark of a submission, or puts it back. */
+  setLate: (submissionId: string, late: boolean) =>
+    api.post<{ success: true; data: { isLate: boolean; scoreRecalculated: boolean; submissionScore: number | null } }>(`/submissions/${submissionId}/late`, { late }),
 
   /** Student-only: deletes her own submission so the assignment can be submitted again. */
   deleteMine: (submissionId: string) =>

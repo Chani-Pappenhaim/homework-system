@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Github, CheckCircle, Clock, Bot, Check, BookOpen, ClipboardList, Paperclip, Sparkles, ChevronDown, ChevronUp } from 'lucide-react';
 import { lessonsApi } from '@/api/lessons.api';
 import { submissionsApi, isVideoFile } from '@/api/submissions.api';
+import { gradesApi } from '@/api/grades.api';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -29,6 +30,8 @@ import { usePageTitle } from '@/hooks/usePageTitle';
 import type { LessonPageProps } from '@/components/lesson/LessonRoute';
 import type { AssignmentDTO, MySubmission } from '@/types';
 import { AssignmentFlags } from '@/components/lesson/AssignmentFlags';
+import { DetailSection } from '@/components/lesson/DetailSection';
+import { allowedMethodsLabel, latePenaltyText, submissionMethodLabel } from '@/lib/submission-method';
 
 const TABS = ['content', 'files', 'quiz', 'assignments'] as const;
 
@@ -252,6 +255,12 @@ function GitTagsHint({ fromTag, toTag }: { fromTag?: string | null; toTag?: stri
   );
 }
 
+/** The notices the server attached to an accepted submission. */
+function warningsOf(res: unknown): string[] {
+  const warnings = (res as { data?: { data?: { warnings?: unknown } } })?.data?.data?.warnings;
+  return Array.isArray(warnings) ? warnings.filter((w): w is string => typeof w === 'string') : [];
+}
+
 function AssignmentCard({ assignment: a, submission: sub, focused = false }: {
   assignment: AssignmentDTO; submission: MySubmission | undefined; focused?: boolean;
 }) {
@@ -262,6 +271,13 @@ function AssignmentCard({ assignment: a, submission: sub, focused = false }: {
   const [showAiReview, setShowAiReview] = useState(false);
   const [aiLimitReached, setAiLimitReached] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
+  // Things about an accepted submission she should still act on, e.g. a missing git tag.
+  const [warnings, setWarnings] = useState<string[]>([]);
+  const overdue = Boolean(a.deadline && isOverdue(a.deadline));
+  const { data: latePolicyData } = useQuery({
+    queryKey: ['late-penalty'], queryFn: () => gradesApi.latePolicy(), enabled: overdue && !sub, staleTime: 5 * 60_000,
+  });
+  const latePolicy = unwrap(latePolicyData);
 
   const lateRequest = useTeacherRequest(
     (reason) => `בקשת הגשה מאוחרת עבור "${a.title}"${reason ? `: ${reason}` : ''}`,
@@ -300,14 +316,14 @@ function AssignmentCard({ assignment: a, submission: sub, focused = false }: {
         ? submissionsApi.submitVideo(a.id, file, notes || undefined, setUploadProgress)
         : submissionsApi.submitFile(a.id, file, notes || undefined, setUploadProgress);
     },
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['mine'] }); setError(''); setNotes(''); },
+    onSuccess: (res) => { qc.invalidateQueries({ queryKey: ['mine'] }); setError(''); setNotes(''); setWarnings(warningsOf(res)); },
     onError: (e: any) => setError(getApiErrorMessage(e, 'שגיאה בהגשה')),
     onSettled: () => setUploadProgress(null),
   });
 
   const repoMutation = useMutation({
     mutationFn: () => submissionsApi.submitRepo(a.id, repoName, notes || undefined),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['mine'] }); setRepoName(''); setNotes(''); setError(''); },
+    onSuccess: (res) => { qc.invalidateQueries({ queryKey: ['mine'] }); setRepoName(''); setNotes(''); setError(''); setWarnings(warningsOf(res)); },
     onError: (e: any) => setError(getApiErrorMessage(e, 'שגיאה בהגשה')),
   });
 
@@ -324,6 +340,60 @@ function AssignmentCard({ assignment: a, submission: sub, focused = false }: {
   // Mirrors the server's normalizeRepoName so the preview matches what gets saved.
   const cleanRepo = repoName.trim().replace(/\/+$/, '').replace(/\.git$/i, '').split('/').pop() ?? '';
   const githubPreview = cleanRepo && githubUsername ? `https://github.com/${githubUsername}/${cleanRepo}` : '';
+
+  const fileInput = a.allowFile && (
+    <FileUpload
+      confirmLabel="הגש"
+      accept={a.allowedTypes.length ? a.allowedTypes.map((t) => `.${t}`).join(',') : undefined}
+      onFile={(file) => fileMutation.mutate(file)}
+      label={
+        fileMutation.isPending
+          ? `מעלה... ${uploadProgress ?? 0}%`
+          : a.allowedTypes.length ? `קבצים מורשים: ${a.allowedTypes.join(', ')}` : 'גרור קובץ לכאן'
+      }
+    />
+  );
+  const repoInput = a.allowGithub && (
+    <div className="space-y-2">
+      <div className="flex gap-2">
+        <Input
+          placeholder="שם הפרויקט ב-GitHub"
+          value={repoName}
+          onChange={(e) => setRepoName(e.target.value)}
+          wrapperClassName="min-w-0 flex-1"
+        />
+        <Button
+          size="sm"
+          variant="outline"
+          loading={repoMutation.isPending}
+          onClick={() => repoMutation.mutate()}
+          disabled={!repoName.trim()}
+        >
+          הגש
+        </Button>
+      </div>
+      {!githubUsername ? (
+        <p className="text-xs text-coral">
+          לא הוגדר שם משתמש GitHub בחשבון שלך -{' '}
+          <Link to="/student/profile" className="font-semibold underline">יש לעדכן אותו בפרופיל</Link>{' '}
+          לפני הגשת ריפו
+        </p>
+      ) : githubPreview && (
+        <a
+          href={githubPreview}
+          target="_blank"
+          rel="noreferrer"
+          dir="ltr"
+          className="flex w-fit items-center gap-1 text-xs text-clay hover:underline"
+        >
+          <Github size={11} /> {githubPreview}
+        </a>
+      )}
+    </div>
+  );
+  // Both parts are required and only one is in: the other can still be added.
+  const bothRequired = Boolean(a.requireBoth && a.allowGithub && a.allowFile);
+  const missingPart = sub && bothRequired ? (!sub.githubUrl ? 'repo' : !sub.fileUrl ? 'file' : null) : null;
 
   return (
     <Card className={cn(focused && 'ring-2 ring-clay/60')}>
@@ -382,13 +452,22 @@ function AssignmentCard({ assignment: a, submission: sub, focused = false }: {
           <p className="text-xs text-ink/50">מועד אחרון: <span className="font-medium">{formatDateFull(a.deadline)}</span></p>
         )}
 
+        <DetailSection title="אופן ההגשה" summary={allowedMethodsLabel(a)}>
+          <span className="text-ink">{allowedMethodsLabel(a)}</span>
+          {a.allowFile && a.allowedTypes.length > 0 && (
+            <span className="text-xs text-ink/55"> ({a.allowedTypes.join(', ')})</span>
+          )}
+        </DetailSection>
+
         <div ref={submitRef} className="space-y-3 border-t border-rule pt-3">
-          <p className="text-xs font-semibold text-ink-soft">{sub ? 'ההגשה שלך' : 'הגשה'}: {a.title}</p>
+          {!sub && <p className="text-xs font-semibold text-ink-soft">הגשה: {a.title}</p>}
           {sub ? (
+            <DetailSection title="ההגשה שלך" summary={`הוגש ${formatDateTime(sub.submittedAt)}`}>
             <div className="space-y-3">
               <div className="bg-sage/10 border border-sage/30 rounded-input p-3 text-sm space-y-1">
                 <p className="text-sage font-medium">הגשתך התקבלה בהצלחה ✓</p>
                 <p className="text-ink/70 text-xs">הוגש: {formatDateTime(sub.submittedAt)}</p>
+                <p className="text-ink/70 text-xs">אופן ההגשה: {submissionMethodLabel(sub)}</p>
                 {sub.isLate && <Badge variant="warning">הוגש באיחור</Badge>}
                 {sub.notes && <div className="text-xs text-ink/70"><span>הערה:</span><MarkdownRenderer content={sub.notes} className="text-xs" /></div>}
                 {sub.grade && (
@@ -404,6 +483,19 @@ function AssignmentCard({ assignment: a, submission: sub, focused = false }: {
                   </div>
                 )}
               </div>
+
+              {missingPart && (
+                <div className="space-y-2 rounded-input border border-butter bg-butter/30 p-3">
+                  <p className="text-xs text-ink/80">
+                    {missingPart === 'repo' ? 'חסר קישור ל-GitHub.' : 'חסר קובץ.'} במטלה הזאת מגישים את שניהם; עד שיוגש גם החלק החסר, ציון ההגשה הוא חצי.
+                  </p>
+                  {missingPart === 'repo' ? repoInput : fileInput}
+                  {error && <p className="text-coral text-xs">{error}</p>}
+                </div>
+              )}
+              {warnings.map((w) => (
+                <p key={w} role="alert" className="rounded-input border border-coral/40 bg-coral/10 px-3 py-2 text-xs text-ink">{w}</p>
+              ))}
 
               <DeleteSubmissionButton submission={sub} />
 
@@ -498,10 +590,36 @@ function AssignmentCard({ assignment: a, submission: sub, focused = false }: {
                 </div>
               )}
             </div>
+            </DetailSection>
           ) : (
             <>
-              {a.deadline && isOverdue(a.deadline) && (
-                <div className="space-y-2">
+              {a.requireBoth && a.allowGithub && a.allowFile && (
+                <p className="text-xs text-ink/70">
+                  במטלה הזאת מגישים קישור GitHub וגם קובץ. אפשר להגיש כל אחד בנפרד, אבל הגשה של אחד בלבד תקבל חצי מציון ההגשה.
+                </p>
+              )}
+              {overdue && (
+                <p className="rounded-input border border-butter bg-butter/30 px-3 py-2 text-xs text-ink/80">
+                  {latePolicy
+                    ? latePenaltyText(latePolicy.perDay, latePolicy.max)
+                    : 'הגשה באיחור אפשרית, וייתכן ניכוי נקודות על כל יום איחור.'}
+                  {' '}אפשר להגיש כאן גם בלי בקשה; הבקשה למורה (בהמשך העמוד) נועדה למי שרוצה אישור לאיחור.
+                </p>
+              )}
+              {/* Above the upload and the repo field, so the note is written before submitting by either way. */}
+              <MarkdownField
+                id={`submission-notes-${a.id}`}
+                label="הערה למורה (אופציונלי)"
+                rows={2}
+                value={notes}
+                onChange={setNotes}
+              />
+              {fileInput}
+              {repoInput}
+              {error && <p className="text-coral text-xs">{error}</p>}
+              {/* Below the form: the form is there to use, the request is only for those who want the teacher's approval. */}
+              {overdue && (
+                <div className="space-y-2 border-t border-rule/30 pt-3">
                   {lateRequest.sent ? (
                     <p className="text-xs text-sage font-medium">הבקשה נשלחה למורה ✓</p>
                   ) : (
@@ -538,65 +656,6 @@ function AssignmentCard({ assignment: a, submission: sub, focused = false }: {
                   )}
                 </div>
               )}
-              {/* Above the upload and the repo field, so the note is written before submitting by either way. */}
-              <MarkdownField
-                id={`submission-notes-${a.id}`}
-                label="הערה למורה (אופציונלי)"
-                rows={2}
-                value={notes}
-                onChange={setNotes}
-              />
-              {a.allowFile && (
-                <FileUpload
-                  confirmLabel="הגש"
-                  accept={a.allowedTypes.length ? a.allowedTypes.map((t) => `.${t}`).join(',') : undefined}
-                  onFile={(file) => fileMutation.mutate(file)}
-                  label={
-                    fileMutation.isPending
-                      ? `מעלה... ${uploadProgress ?? 0}%`
-                      : a.allowedTypes.length ? `קבצים מורשים: ${a.allowedTypes.join(', ')}` : 'גרור קובץ לכאן'
-                  }
-                />
-              )}
-              {a.allowGithub && (
-                <div className="space-y-2">
-                  <div className="flex gap-2">
-                    <Input
-                      placeholder="שם הפרויקט ב-GitHub"
-                      value={repoName}
-                      onChange={(e) => setRepoName(e.target.value)}
-                      wrapperClassName="min-w-0 flex-1"
-                    />
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      loading={repoMutation.isPending}
-                      onClick={() => repoMutation.mutate()}
-                      disabled={!repoName.trim()}
-                    >
-                      הגש
-                    </Button>
-                  </div>
-                  {!githubUsername ? (
-                    <p className="text-xs text-coral">
-                      לא הוגדר שם משתמש GitHub בחשבון שלך -{' '}
-                      <Link to="/student/profile" className="font-semibold underline">יש לעדכן אותו בפרופיל</Link>{' '}
-                      לפני הגשת ריפו
-                    </p>
-                  ) : githubPreview && (
-                    <a
-                      href={githubPreview}
-                      target="_blank"
-                      rel="noreferrer"
-                      dir="ltr"
-                      className="flex w-fit items-center gap-1 text-xs text-clay hover:underline"
-                    >
-                      <Github size={11} /> {githubPreview}
-                    </a>
-                  )}
-                </div>
-              )}
-              {error && <p className="text-coral text-xs">{error}</p>}
             </>
           )}
         </div>

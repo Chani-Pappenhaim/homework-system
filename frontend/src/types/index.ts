@@ -122,6 +122,8 @@ export interface AssignmentDTO {
   allowedTypes: string[];
   allowGithub: boolean;
   allowFile: boolean;
+  /** With both methods allowed: a repo link and a file are both expected. */
+  requireBoth?: boolean;
   requirements?: ChecklistItem[];
   aiInstructions?: string | null;
   /** Off for exercises the teacher never wants an AI to check. Absent means on. */
@@ -285,6 +287,8 @@ export interface SubmissionDTO {
   notes?: string;
   submittedAt: string;
   isLate: boolean;
+  /** Late by the deadline, but the teacher cleared the mark. */
+  lateCancelled?: boolean;
   aiStatus?: string;
   aiScore?: number | null;
   aiApproved?: boolean;

@@ -35,10 +35,11 @@ vi.mock('../../src/infrastructure/queues/queues', () => ({
   aiReviewQueue: { add: aiQueueAdd },
   emailQueue: { add: vi.fn() },
 }));
-const { repoStatusMock } = vi.hoisted(() => ({ repoStatusMock: vi.fn() }));
+const { repoStatusMock, tagStatusMock } = vi.hoisted(() => ({ repoStatusMock: vi.fn(), tagStatusMock: vi.fn() }));
 vi.mock('../../src/utils/github', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/utils/github')>()),
   getRepoStatus: repoStatusMock,
+  getTagStatus: tagStatusMock,
 }));
 const { assertAiAvailableMock } = vi.hoisted(() => ({ assertAiAvailableMock: vi.fn() }));
 vi.mock('../../src/services/ai-availability', () => ({ assertAiAvailable: assertAiAvailableMock }));
@@ -61,6 +62,7 @@ import {
   setSubmissionChangesAllowed,
   approveAiReview,
   updateAiReview,
+  setSubmissionLate,
 } from '../../src/services/submissions.service';
 
 process.env.CLOUDINARY_CLOUD_NAME = 'our-cloud';
@@ -87,6 +89,7 @@ beforeEach(() => {
   // assertLessonAccess resolves when access is granted and throws when it isn't
   assertAccessMock.mockResolvedValue(undefined);
   repoStatusMock.mockResolvedValue('exists');
+  tagStatusMock.mockResolvedValue('exists');
   assertAiAvailableMock.mockResolvedValue(undefined);
 });
 
@@ -118,7 +121,7 @@ describe('submissions.service.submitAssignment', () => {
     p.user.findUnique.mockResolvedValue({ id: 's1', githubUsername: 'dina' });
     p.submission.findUnique.mockResolvedValue(null);
     p.submission.create.mockImplementation(({ data }: any) => Promise.resolve(data));
-    const r: any = await submitAssignment('a1', 's1', { repoName: 'my-repo' });
+    const { submission: r }: any = await submitAssignment('a1', 's1', { repoName: 'my-repo' });
     expect(r.githubUrl).toBe('https://github.com/dina/my-repo');
   });
 
@@ -127,7 +130,7 @@ describe('submissions.service.submitAssignment', () => {
     p.user.findUnique.mockResolvedValue({ id: 's1', githubUsername: 'dina' });
     p.submission.findUnique.mockResolvedValue(null);
     p.submission.create.mockImplementation(({ data }: any) => Promise.resolve(data));
-    const r: any = await submitAssignment('a1', 's1', { repoName: ' https://github.com/dina/my-repo.git ' });
+    const { submission: r }: any = await submitAssignment('a1', 's1', { repoName: ' https://github.com/dina/my-repo.git ' });
     expect(r.githubUrl).toBe('https://github.com/dina/my-repo');
     expect(repoStatusMock).toHaveBeenCalledWith('dina', 'my-repo');
   });
@@ -183,7 +186,7 @@ describe('submissions.service.submitAssignment', () => {
     uploadMock.mockResolvedValue({ url: 'https://cdn/x.js', bytes: 10, resourceType: 'raw', publicId: 'p' });
     p.submission.findUnique.mockResolvedValue(null);
     p.submission.create.mockImplementation(({ data }: any) => Promise.resolve(data));
-    const r: any = await submitAssignment('a1', 's1', {
+    const { submission: r }: any = await submitAssignment('a1', 's1', {
       file: { buffer: Buffer.from('code'), originalName: 'code.js', mimeType: 'text/js' },
     });
     expect(uploadMock).toHaveBeenCalled();
@@ -200,7 +203,7 @@ describe('submissions.service.submitAssignment', () => {
     p.assignment.findUnique.mockResolvedValue(baseAssignment({ allowedTypes: ['mp4'] }));
     p.submission.findUnique.mockResolvedValue(null);
     p.submission.create.mockImplementation(({ data }: any) => Promise.resolve(data));
-    const r: any = await submitAssignment('a1', 's1', {
+    const { submission: r }: any = await submitAssignment('a1', 's1', {
       uploadedFile: { url: OWN_UPLOAD, originalName: 'clip.mp4' },
     });
     expect(uploadMock).not.toHaveBeenCalled();
@@ -239,7 +242,7 @@ describe('submissions.service.submitAssignment', () => {
     p.user.findUnique.mockResolvedValue({ id: 's1', githubUsername: 'dina' });
     p.submission.findUnique.mockResolvedValue({ id: 'sub1', aiStatus: 'done', fileUrl: 'old', fileName: 'old.pdf' });
     p.submission.update.mockImplementation(({ data }: any) => Promise.resolve({ id: 'sub1', ...data }));
-    const r: any = await submitAssignment('a1', 's1', { repoName: 'my-repo' });
+    const { submission: r }: any = await submitAssignment('a1', 's1', { repoName: 'my-repo' });
     expect(r).toMatchObject({ aiStatus: 'none', aiScore: null, aiApproved: false, fileUrl: null, fileName: null });
     expect(p.grade.upsert.mock.calls[0][0].update).toMatchObject({ contentApproved: false, gradedById: null });
   });
@@ -310,7 +313,7 @@ describe('submissions.service.submitAssignment', () => {
     p.user.findUnique.mockResolvedValue({ githubUsername: 'g' });
     p.submission.findUnique.mockResolvedValue(null);
     p.submission.create.mockImplementation(({ data }: any) => Promise.resolve({ ...data, submittedAt: new Date() }));
-    const r: any = await submitAssignment('a1', 's1', { repoName: 'r' });
+    const { submission: r }: any = await submitAssignment('a1', 's1', { repoName: 'r' });
     expect(r.isLate).toBe(true);
   });
 
@@ -338,7 +341,7 @@ describe('submissions.service.submitAssignment', () => {
     p.user.findUnique.mockResolvedValue({ githubUsername: 'g' });
     p.submission.findUnique.mockResolvedValue(null);
     p.submission.create.mockImplementation(({ data }: any) => Promise.resolve(data));
-    const r: any = await submitAssignment('a1', 's1', { repoName: 'r' });
+    const { submission: r }: any = await submitAssignment('a1', 's1', { repoName: 'r' });
     expect(r.isLate).toBe(false);
   });
 
@@ -389,7 +392,7 @@ describe('submissions.service.submitAssignment', () => {
     p.submission.findUnique.mockResolvedValue(null);
     p.aiReviewCarryover.findUnique.mockResolvedValue({ aiReviewCount: 1, aiExtraAllowed: false });
     p.submission.create.mockImplementation(({ data }: any) => Promise.resolve({ id: 'sub2', ...data }));
-    const r: any = await submitAssignment('a1', 's1', { repoName: 'r' });
+    const { submission: r }: any = await submitAssignment('a1', 's1', { repoName: 'r' });
     expect(r).toMatchObject({ aiReviewCount: 1, aiExtraAllowed: false });
     expect(p.aiReviewCarryover.deleteMany).toHaveBeenCalledWith({ where: { assignmentId: 'a1', studentId: 's1' } });
   });
@@ -1140,5 +1143,132 @@ describe('submissions.service.submitForStudent', () => {
   it('answers 404 for someone who is not a student', async () => {
     p.user.findUnique.mockResolvedValue({ role: 'ADMIN', githubUsername: null });
     await expect(submitForStudent('a1', 't1', { repo: 'hw1' })).rejects.toMatchObject({ status: 404 });
+  });
+});
+
+describe('submissions.service.submitAssignment with both parts required', () => {
+  const bothRequired = (over: any = {}) => baseAssignment({ requireBoth: true, ...over });
+
+  it('scores a submission holding only one of the two parts at half', async () => {
+    p.assignment.findUnique.mockResolvedValue(bothRequired());
+    p.user.findUnique.mockResolvedValue({ githubUsername: 'dina' });
+    p.submission.findUnique.mockResolvedValue(null);
+    p.submission.create.mockImplementation(({ data }: any) => Promise.resolve({ ...data, submittedAt: new Date() }));
+    await submitAssignment('a1', 's1', { repoName: 'r' });
+    expect(p.grade.upsert.mock.calls[0][0].create.submissionScore).toBe(50);
+  });
+
+  it('keeps the stored file and note when the repo is added, and the score becomes full', async () => {
+    p.assignment.findUnique.mockResolvedValue(bothRequired());
+    p.user.findUnique.mockResolvedValue({ githubUsername: 'dina' });
+    p.submission.findUnique.mockResolvedValue({
+      id: 'sub1', aiStatus: 'none', grade: null, notes: 'note', fileUrl: 'https://cdn/a.zip', fileName: 'a.zip', githubUrl: null,
+    });
+    p.submission.update.mockImplementation(({ data }: any) => Promise.resolve({ id: 'sub1', submittedAt: new Date(), ...data }));
+    const { submission } = await submitAssignment('a1', 's1', { repoName: 'r' });
+    expect(submission).toMatchObject({ fileUrl: 'https://cdn/a.zip', fileName: 'a.zip', githubUrl: 'https://github.com/dina/r', notes: 'note' });
+    expect(p.grade.upsert.mock.calls[0][0].update.submissionScore).toBe(100);
+    expect(releaseMock).not.toHaveBeenCalled();
+  });
+
+  it('keeps the stored repo when the file is added', async () => {
+    p.assignment.findUnique.mockResolvedValue(bothRequired());
+    uploadMock.mockResolvedValue({ url: 'https://cdn/new.zip', bytes: 1, resourceType: 'raw', publicId: 'p' });
+    p.submission.findUnique.mockResolvedValue({ id: 'sub1', aiStatus: 'none', grade: null, githubUrl: 'https://github.com/dina/r', fileUrl: null });
+    p.submission.update.mockImplementation(({ data }: any) => Promise.resolve({ id: 'sub1', submittedAt: new Date(), ...data }));
+    const { submission } = await submitAssignment('a1', 's1', { file: { buffer: Buffer.from('x'), originalName: 'new.zip', mimeType: 'application/zip' } });
+    expect(submission).toMatchObject({ githubUrl: 'https://github.com/dina/r', fileUrl: 'https://cdn/new.zip', fileName: 'new.zip' });
+  });
+
+  it('still replaces the other kind when either one is enough', async () => {
+    p.assignment.findUnique.mockResolvedValue(baseAssignment());
+    p.user.findUnique.mockResolvedValue({ githubUsername: 'dina' });
+    p.submission.findUnique.mockResolvedValue({ id: 'sub1', aiStatus: 'none', grade: null, fileUrl: 'https://cdn/a.zip', fileName: 'a.zip' });
+    p.submission.update.mockImplementation(({ data }: any) => Promise.resolve({ id: 'sub1', submittedAt: new Date(), ...data }));
+    const { submission } = await submitAssignment('a1', 's1', { repoName: 'r' });
+    expect(submission).toMatchObject({ fileUrl: null, fileName: null });
+    expect(p.grade.upsert.mock.calls[0][0].update.submissionScore).toBe(100);
+  });
+});
+
+describe('submissions.service.submitAssignment tag warnings', () => {
+  const setup = (over: any = {}) => {
+    p.assignment.findUnique.mockResolvedValue(baseAssignment({ aiReviewEnabled: false, ...over }));
+    p.user.findUnique.mockResolvedValue({ githubUsername: 'dina' });
+    p.submission.findUnique.mockResolvedValue(null);
+    p.submission.create.mockImplementation(({ data }: any) => Promise.resolve({ ...data, submittedAt: new Date() }));
+  };
+
+  it('accepts the submission but warns when the named tag is missing, even with the AI review off', async () => {
+    setup({ aiGitToTag: 'part1' });
+    tagStatusMock.mockResolvedValue('missing');
+    const { submission, warnings } = await submitAssignment('a1', 's1', { repoName: 'r' });
+    expect(submission.githubUrl).toBe('https://github.com/dina/r');
+    expect(tagStatusMock).toHaveBeenCalledWith('dina', 'r', 'part1');
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain('part1');
+  });
+
+  it('checks both the start and the end tag', async () => {
+    setup({ aiGitFromTag: 'part1', aiGitToTag: 'part2' });
+    tagStatusMock.mockImplementation(async (_o: string, _r: string, tag: string) => (tag === 'part1' ? 'exists' : 'missing'));
+    const { warnings } = await submitAssignment('a1', 's1', { repoName: 'r' });
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain('part2');
+  });
+
+  it('says nothing when the tag exists, when GitHub cannot tell, or when no tag is set', async () => {
+    setup({ aiGitToTag: 'part1' });
+    expect((await submitAssignment('a1', 's1', { repoName: 'r' })).warnings).toEqual([]);
+    tagStatusMock.mockResolvedValue('unknown');
+    expect((await submitAssignment('a1', 's1', { repoName: 'r' })).warnings).toEqual([]);
+    setup();
+    expect((await submitAssignment('a1', 's1', { repoName: 'r' })).warnings).toEqual([]);
+    expect(tagStatusMock).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('submissions.service.setSubmissionLate', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const lateSubmission = (over: any = {}) => ({
+    id: 'sub1', isLate: true, submittedAt: new Date(Date.now() - DAY), githubUrl: 'g', fileUrl: null, checklist: null,
+    assignment: { deadline: new Date(Date.now() - 2 * DAY), allowGithub: true, allowFile: true, requireBoth: false },
+    grade: { gradedById: null, submissionScore: 98 },
+    ...over,
+  });
+
+  it('clears the late mark and restores the automatic score', async () => {
+    p.submission.findUnique.mockResolvedValue(lateSubmission());
+    expect(await setSubmissionLate('sub1', false, 't1')).toEqual({ isLate: false, scoreRecalculated: true, submissionScore: 100 });
+    expect(p.submission.update).toHaveBeenCalledWith({ where: { id: 'sub1' }, data: { isLate: false } });
+    expect(p.grade.update).toHaveBeenCalledWith({ where: { submissionId: 'sub1' }, data: { submissionScore: 100 } });
+  });
+
+  it('leaves a score the teacher set herself', async () => {
+    p.submission.findUnique.mockResolvedValue(lateSubmission({ grade: { gradedById: 't1', submissionScore: 80 } }));
+    expect(await setSubmissionLate('sub1', false, 't1')).toEqual({ isLate: false, scoreRecalculated: false, submissionScore: 80 });
+    expect(p.grade.update).not.toHaveBeenCalled();
+  });
+
+  it('puts the late mark back on a submission that really was late', async () => {
+    p.submission.findUnique.mockResolvedValue(lateSubmission({ isLate: false, grade: { gradedById: null, submissionScore: 100 } }));
+    expect(await setSubmissionLate('sub1', true, 't1')).toMatchObject({ isLate: true, scoreRecalculated: true });
+    expect(p.grade.update.mock.calls[0][0].data.submissionScore).toBeLessThan(100);
+  });
+
+  it('refuses to mark an on-time submission as late', async () => {
+    p.submission.findUnique.mockResolvedValue(lateSubmission({
+      isLate: false, submittedAt: new Date(Date.now() - 3 * DAY),
+    }));
+    await expect(setSubmissionLate('sub1', true, 't1')).rejects.toMatchObject({ status: 400 });
+    expect(p.submission.update).not.toHaveBeenCalled();
+  });
+
+  it('does nothing when the mark is already as asked, and 404s on an unknown submission', async () => {
+    p.submission.findUnique.mockResolvedValue(lateSubmission());
+    expect(await setSubmissionLate('sub1', true, 't1')).toEqual({ isLate: true, scoreRecalculated: false, submissionScore: 98 });
+    expect(p.submission.update).not.toHaveBeenCalled();
+    p.submission.findUnique.mockResolvedValue(null);
+    await expect(setSubmissionLate('nope', false, 't1')).rejects.toMatchObject({ status: 404 });
   });
 });
