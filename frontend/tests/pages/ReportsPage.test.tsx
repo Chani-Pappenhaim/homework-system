@@ -283,14 +283,14 @@ describe('ReportsPage - coming from a student page', () => {
     expect(sel('סינון לפי קורס').value).toBe('');
     expect(optionNames(sel('סינון לפי קבוצה'))).toEqual(['כל הקבוצות', 'קבוצה א 2026', 'קבוצה ב 2026']);
     // Both groups' courses are hers (she is in both groups), so all three show, telling the two Reacts apart.
-    expect(optionNames(sel('סינון לפי קורס'))).toEqual(['כל הקורסים', 'React · קבוצה א', 'React · קבוצה ב', 'Node']);
+    expect(optionNames(sel('סינון לפי קורס'))).toEqual(['כל הקורסים', 'Node', 'React · קבוצה א', 'React · קבוצה ב']);
   });
 
   it('hides the groups and courses that are not hers', async () => {
     (studentsApi.profile as any).mockResolvedValue(profileOf({ groups: [{ id: 'g2', name: 'קבוצה ב' }], courses: [] }));
     renderWithProviders(<ReportsPage />, { initialEntries: ['/?studentId=s1&from=2026-10-01'] });
     await waitFor(() => expect(optionNames(sel('סינון לפי קבוצה'))).toEqual(['כל הקבוצות', 'קבוצה ב 2026']));
-    expect(optionNames(sel('סינון לפי קורס'))).toEqual(['כל הקורסים', 'React', 'Node']);
+    expect(optionNames(sel('סינון לפי קורס'))).toEqual(['כל הקורסים', 'Node', 'React']);
   });
 
   it('does not override a group or course the link already names, and lets the teacher clear one afterwards', async () => {

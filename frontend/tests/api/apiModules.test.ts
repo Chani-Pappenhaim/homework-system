@@ -307,7 +307,7 @@ describe('quizzesApi', () => {
 describe('messagesApi', () => {
   it('covers all endpoints', () => {
     messagesApi.send('hi'); expect(post).toHaveBeenCalledWith('/messages', { content: 'hi' });
-    messagesApi.getAll(); expect(get).toHaveBeenCalledWith('/messages');
+    messagesApi.getAll(); expect(get).toHaveBeenCalledWith('/messages', { params: undefined });
     messagesApi.getMine(); expect(get).toHaveBeenCalledWith('/messages/mine');
     messagesApi.getUnreadCount(); expect(get).toHaveBeenCalledWith('/messages/unread-count');
     messagesApi.markRead('m1'); expect(patch).toHaveBeenCalledWith('/messages/m1/read');
