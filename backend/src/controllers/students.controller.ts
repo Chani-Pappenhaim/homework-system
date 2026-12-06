@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
 import * as studentsService from '../services/students.service';
 import { getOnlineStudents } from '../services/session.service';
-import { createStudentAccount, deleteStudentAccount, updateStudentAccount } from '../services/groups.service';
+import { createStudentAccount, deleteStudentAccount, resetStudentPasswordById, updateStudentAccount } from '../services/groups.service';
 import { sendError } from '../utils/http';
 
 export async function findByEmail(req: Request, res: Response) {
@@ -69,6 +69,15 @@ export async function updateStudent(req: Request, res: Response) {
     const { name, email, githubUsername } = req.body ?? {};
     const student = await updateStudentAccount(req.params.id as string, { name, email, githubUsername });
     res.json({ success: true, data: { student } });
+  } catch (err: any) {
+    sendError(res, err);
+  }
+}
+
+export async function resetPassword(req: Request, res: Response) {
+  try {
+    await resetStudentPasswordById(req.params.id as string);
+    res.json({ success: true, data: null });
   } catch (err: any) {
     sendError(res, err);
   }

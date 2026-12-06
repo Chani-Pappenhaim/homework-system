@@ -107,6 +107,9 @@ export const studentsApi = {
   /** Edits any student, in a group or not. An empty githubUsername clears it. */
   update: (id: string, data: { name: string; email: string; githubUsername: string }) =>
     api.put<{ success: true; data: { student: StudentSummary } }>(`/students/${id}`, data),
+  /** Resets her password to the default and emails her; she must choose a new one at her next sign-in. */
+  resetPassword: (id: string) =>
+    api.post(`/students/${id}/reset-password`),
   /** Deletes the student's account with all her work — not just a group membership. */
   delete: (id: string) =>
     api.delete(`/students/${id}`),

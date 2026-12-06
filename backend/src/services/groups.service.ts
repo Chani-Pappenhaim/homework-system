@@ -381,12 +381,25 @@ export async function resetStudentPassword(groupId: string, studentId: string) {
   if (!membership || membership.student.role !== 'STUDENT') {
     throw new AppError('Student not found in this group', 'התלמידה לא נמצאה בקבוצה זו', 404);
   }
+  await applyPasswordReset(studentId);
+}
+
+/** Resets any student's password, in a group or not. */
+export async function resetStudentPasswordById(studentId: string) {
+  const student = await prisma.user.findFirst({ where: { id: studentId, role: 'STUDENT' }, select: { id: true } });
+  if (!student) throw new AppError('Student not found', 'התלמידה לא נמצאה', 404);
+  await applyPasswordReset(studentId);
+}
+
+/** Sets the default password, requires a change at next sign-in, signs her out everywhere and emails her. */
+async function applyPasswordReset(studentId: string) {
   const hashed = await bcrypt.hash('12345678', 12);
   const user = await prisma.user.update({
     where: { id: studentId },
     // A link she asked for earlier is cancelled too, so it can't override the teacher's reset.
     data: { password: hashed, mustChangePassword: true, resetTokenHash: null, resetTokenExpiresAt: null, tokenVersion: { increment: 1 } },
   });
+  console.info(`[groups] Teacher reset the password of student ${studentId}`);
   try {
     await emailQueue.add('reset-password', { email: user.email, name: user.name });
   } catch (err) {

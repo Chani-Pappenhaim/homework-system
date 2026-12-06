@@ -55,6 +55,7 @@ vi.mock('../../src/services/groups.service', () => ({
   removeStudent: vi.fn(),
   importStudents: vi.fn(),
   resetStudentPassword: vi.fn(),
+  resetStudentPasswordById: vi.fn(),
   createStudentAccount: vi.fn(),
   updateStudentAccount: vi.fn(),
   deleteStudentAccount: vi.fn(),
@@ -488,6 +489,15 @@ describe('client-feedback routes', () => {
     const res = await request(app).delete('/api/students/s1').set(...bearer(admin));
     expect(res.status).toBe(200);
     expect(groupsService.deleteStudentAccount).toHaveBeenCalledWith('s1');
+  });
+
+  it('POST /api/students/:id/reset-password resets one student, for the teacher only', async () => {
+    (groupsService.resetStudentPasswordById as any).mockResolvedValue(undefined);
+    expect((await request(app).post('/api/students/s1/reset-password').set(...bearer(student))).status).toBe(403);
+    expect(groupsService.resetStudentPasswordById).not.toHaveBeenCalled();
+    const res = await request(app).post('/api/students/s1/reset-password').set(...bearer(admin));
+    expect(res.status).toBe(200);
+    expect(groupsService.resetStudentPasswordById).toHaveBeenCalledWith('s1');
   });
 
   it('editing or deleting a student account is admin-only', async () => {

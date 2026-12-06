@@ -36,6 +36,7 @@ import {
   updateStudent,
   removeStudent,
   resetStudentPassword,
+  resetStudentPasswordById,
   createGroup,
   updateGroup,
   getGroups,
@@ -176,6 +177,32 @@ describe('groups.service', () => {
       await expect(resetStudentPassword('g1', 's1')).resolves.toBeUndefined();
       expect(err).toHaveBeenCalled();
       err.mockRestore();
+    });
+  });
+
+  describe('resetStudentPasswordById', () => {
+    it('refuses an unknown account or a teacher account', async () => {
+      p.user.findFirst.mockResolvedValue(null);
+      await expect(resetStudentPasswordById('t1')).rejects.toMatchObject({ status: 404 });
+      expect(p.user.findFirst).toHaveBeenCalledWith({ where: { id: 't1', role: 'STUDENT' }, select: { id: true } });
+      expect(p.user.update).not.toHaveBeenCalled();
+    });
+
+    it('resets a student outside any group the same way as from a group, signing her out and emailing her', async () => {
+      p.user.findFirst.mockResolvedValue({ id: 's9' });
+      p.user.update.mockResolvedValue({ email: 'z@x.com', name: 'Z' });
+      emailAdd.mockResolvedValue({});
+      const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+      await resetStudentPasswordById('s9');
+      expect(p.user.update).toHaveBeenCalledWith({
+        where: { id: 's9' },
+        data: {
+          password: 'hashed-pw', mustChangePassword: true, resetTokenHash: null, resetTokenExpiresAt: null, tokenVersion: { increment: 1 },
+        },
+      });
+      expect(emailAdd).toHaveBeenCalledWith('reset-password', { email: 'z@x.com', name: 'Z' });
+      expect(info).toHaveBeenCalledWith(expect.stringContaining('s9'));
+      info.mockRestore();
     });
   });
 
