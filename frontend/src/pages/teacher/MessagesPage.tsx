@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Mail, MailX, ChevronLeft, Clock, Trash2, Plus, Send, X, Users } from 'lucide-react';
+import { keepPreviousData, useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
+import { Mail, MailX, ChevronLeft, Clock, Trash2, Plus, Send, X, Users, Search, FileText } from 'lucide-react';
 import { messagesApi } from '@/api/messages.api';
 import { groupsApi } from '@/api/groups.api';
 import { useToast } from '@/components/ui/toast';
-import { MAX_MESSAGE_LENGTH } from '@/lib/limits';
+import { MAX_MESSAGE_LENGTH, MAX_SEARCH_LENGTH } from '@/lib/limits';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { MarkdownField } from '@/components/ui/markdown-field';
@@ -32,6 +33,9 @@ import { usePageTitle } from '@/hooks/usePageTitle';
 import { useMessageDialogs } from '@/hooks/useMessageDialogs';
 import { threadQueryKey, useOpenThread, useToggleReaction } from '@/hooks/useOpenThread';
 import { useConfirm } from '@/components/ui/use-confirm';
+import { submissionPath } from '@/components/lesson/LessonRoute';
+
+const SEARCH_DELAY_MS = 300;
 
 type GroupAudience = Exclude<ThreadAudience, 'DIRECT'>;
 
@@ -85,10 +89,19 @@ export default function TeacherMessagesPage() {
   const [composeText, setComposeText] = useState('');
   const bottomRef = useRef<HTMLDivElement>(null);
 
+  // The text typed in the search box, and the settled text the list is fetched for.
+  const [searchInput, setSearchInput] = useState('');
+  const [search, setSearch] = useState('');
+  useEffect(() => {
+    const timer = setTimeout(() => setSearch(searchInput.trim()), SEARCH_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
+
   const { data, isLoading } = useQuery({
-    queryKey: ['teacher-messages'],
-    queryFn: () => messagesApi.getAll(),
+    queryKey: ['teacher-messages', search],
+    queryFn: () => messagesApi.getAll(search),
     refetchInterval: 15_000,
+    placeholderData: keepPreviousData,
   });
 
   // The inbox badges (header bell, menu tab, the students' pages) count unread
@@ -203,12 +216,24 @@ export default function TeacherMessagesPage() {
         actions={<Button onClick={() => setComposeOpen(true)}><Plus size={14} /> הודעה חדשה</Button>}
       />
 
+      <label className="flex items-center gap-2 rounded-input border border-rule bg-sheet px-3 py-2 shadow-soft focus-within:border-clay">
+        <Search size={15} className="text-ink-soft" />
+        <input
+          value={searchInput}
+          onChange={(e) => setSearchInput(e.target.value)}
+          maxLength={MAX_SEARCH_LENGTH}
+          placeholder="חיפוש לפי שם תלמידה, קבוצה, נושא או תוכן ההודעה"
+          aria-label="חיפוש הודעות"
+          className="w-full bg-transparent text-sm text-ink outline-none placeholder:text-ink-soft"
+        />
+      </label>
+
       {isLoading ? (
         <div className="sheet divide-y divide-rule overflow-hidden">
           {[...Array(5)].map((_, i) => <MessageSkeleton key={i} />)}
         </div>
       ) : messages.length === 0 ? (
-        <EmptyState icon={<Mail size={22} />}>אין הודעות</EmptyState>
+        <EmptyState icon={<Mail size={22} />}>{search ? 'לא נמצאו הודעות שמתאימות לחיפוש' : 'אין הודעות'}</EmptyState>
       ) : (
         /* External list — sender + one-line preview + status. Full thread opens in an overlay. */
         <div className="sheet divide-y divide-rule overflow-hidden">
@@ -289,6 +314,7 @@ export default function TeacherMessagesPage() {
                 {openMsg.assignmentId && (
                   <span className="mt-2 inline-flex"><Badge variant="warning"><Clock size={10} className="ml-1" /> בקשת הגשה מאוחרת</Badge></span>
                 )}
+                {openMsg.assignment && <SubmissionLink thread={openMsg} assignment={openMsg.assignment} />}
               </DialogHeader>
 
               <DialogBody className="space-y-3 max-h-96 overflow-y-auto">
@@ -493,6 +519,20 @@ export default function TeacherMessagesPage() {
       </Dialog>
       {confirmDialog}
     </div>
+  );
+}
+
+/** From a late-submission request straight to the student's submission, or to the assignment while she has none. */
+function SubmissionLink({ thread, assignment }: { thread: MessageDetailDTO; assignment: NonNullable<MessageDetailDTO['assignment']> }) {
+  const to = assignment.submissionId
+    ? submissionPath(assignment.lessonId, assignment.id, assignment.submissionId)
+    : `/teacher/lessons/${assignment.lessonId}?assignmentId=${assignment.id}&section=submissions`;
+  const name = thread.student?.name ?? 'התלמידה';
+  return (
+    <Link to={to} className="mt-2 inline-flex items-center gap-1.5 text-sm font-medium text-clay hover:underline">
+      <FileText size={14} />
+      {assignment.submissionId ? `מעבר להגשה של ${name} במטלה "${assignment.title}"` : `מעבר למטלה "${assignment.title}" (עדיין אין הגשה של ${name})`}
+    </Link>
   );
 }
 

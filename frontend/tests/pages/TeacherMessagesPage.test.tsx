@@ -140,6 +140,57 @@ describe('TeacherMessagesPage', () => {
     expect(markRead).not.toHaveBeenCalled();
   });
 
+  it('searches the list by what is typed, after a short pause', async () => {
+    serve();
+    renderWithProviders(<TeacherMessagesPage />);
+    await screen.findByText('דנה');
+    await userEvent.type(screen.getByRole('textbox', { name: 'חיפוש הודעות' }), '  שאלה ');
+    await waitFor(() => expect(getAll).toHaveBeenLastCalledWith('שאלה'));
+    // Typing is not sent letter by letter.
+    expect(getAll.mock.calls.map((c) => c[0])).not.toContain('ש');
+  });
+
+  it('says nothing matched the search, rather than that there are no messages', async () => {
+    serve();
+    renderWithProviders(<TeacherMessagesPage />);
+    await screen.findByText('דנה');
+    getAll.mockResolvedValue(wrap({ messages: [] }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'חיפוש הודעות' }), 'לא קיים');
+    expect(await screen.findByText('לא נמצאו הודעות שמתאימות לחיפוש')).toBeInTheDocument();
+  });
+
+  it('links a late-submission request to the student submission', async () => {
+    const e = studentEntry('e1');
+    serve([listRow({ id: 'm1', assignmentId: 'a1', lastEntry: e })], detail({
+      id: 'm1', assignmentId: 'a1',
+      assignment: { id: 'a1', title: 'תרגיל 3', lessonId: 'l1', submissionId: 'sub1' },
+    }, [e]));
+    renderWithProviders(<TeacherMessagesPage />);
+    await userEvent.click(await screen.findByRole('button', { name: /דנה/ }));
+    const link = await screen.findByRole('link', { name: /מעבר להגשה של דנה במטלה "תרגיל 3"/ });
+    expect(link).toHaveAttribute('href', '/teacher/lessons/l1?assignmentId=a1&submissionId=sub1&section=submissions');
+  });
+
+  it('links to the assignment while the student has not submitted yet', async () => {
+    const e = studentEntry('e1');
+    serve([listRow({ id: 'm1', assignmentId: 'a1', lastEntry: e })], detail({
+      id: 'm1', assignmentId: 'a1',
+      assignment: { id: 'a1', title: 'תרגיל 3', lessonId: 'l1', submissionId: null },
+    }, [e]));
+    renderWithProviders(<TeacherMessagesPage />);
+    await userEvent.click(await screen.findByRole('button', { name: /דנה/ }));
+    const link = await screen.findByRole('link', { name: /מעבר למטלה "תרגיל 3"/ });
+    expect(link).toHaveAttribute('href', '/teacher/lessons/l1?assignmentId=a1&section=submissions');
+  });
+
+  it('shows no submission link for an ordinary conversation', async () => {
+    serve();
+    renderWithProviders(<TeacherMessagesPage />);
+    await userEvent.click(await screen.findByRole('button', { name: /דנה/ }));
+    await screen.findByPlaceholderText('כתבי תגובה…');
+    expect(screen.queryByRole('link', { name: /מעבר/ })).not.toBeInTheDocument();
+  });
+
   it('"back to messages" only closes the conversation - nothing is deleted and it stays listed', async () => {
     serve();
     renderWithProviders(<TeacherMessagesPage />);
