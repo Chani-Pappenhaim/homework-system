@@ -114,3 +114,64 @@ describe('FileUpload confirm label', () => {
     expect(onFile).toHaveBeenCalled();
   });
 });
+
+describe('FileUpload with several files', () => {
+  const input = (container: HTMLElement) => container.querySelector('input[type="file"]') as HTMLInputElement;
+  const files = () => [
+    new File(['1'], 'שיעור.pdf', { type: 'application/pdf' }),
+    new File(['2'], 'סרטון.wmv', { type: 'video/x-ms-wmv' }),
+    new File(['3'], 'חומרים.zip', { type: 'application/zip' }),
+  ];
+
+  it('lets several files be chosen and hands them over together once confirmed', async () => {
+    const onFiles = vi.fn();
+    const { container } = render(<FileUpload onFile={() => {}} onFiles={onFiles} />);
+    expect(input(container)).toHaveAttribute('multiple');
+    const picked = files();
+    await userEvent.upload(input(container), picked);
+    expect(onFiles).not.toHaveBeenCalled();
+    expect(screen.getByText('נבחרו 3 קבצים:')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'העלה 3 קבצים' }));
+    expect(onFiles).toHaveBeenCalledWith(picked);
+  });
+
+  it('lets one of the chosen files be taken off the list', async () => {
+    const onFiles = vi.fn();
+    const { container } = render(<FileUpload onFile={() => {}} onFiles={onFiles} />);
+    const [a, b, c] = files();
+    await userEvent.upload(input(container), [a!, b!, c!]);
+    await userEvent.click(screen.getByRole('button', { name: 'הסרת סרטון.wmv' }));
+    await userEvent.click(screen.getByRole('button', { name: 'העלה 2 קבצים' }));
+    expect(onFiles).toHaveBeenCalledWith([a, c]);
+  });
+
+  it('names each file the validator turns away and still takes the rest', async () => {
+    const onFiles = vi.fn();
+    const validate = (f: File) => (f.name.endsWith('.exe') ? `"${f.name}" לא הועלה: סוג הקובץ (exe) אינו נתמך` : null);
+    const { container } = render(<FileUpload onFile={() => {}} onFiles={onFiles} validate={validate} />);
+    const good = new File(['1'], 'a.pdf');
+    await userEvent.upload(input(container), [good, new File(['2'], 'setup.exe'), new File(['3'], 'other.exe')], { applyAccept: false });
+    expect(screen.getByRole('alert')).toHaveTextContent('"setup.exe" לא הועלה');
+    expect(screen.getByRole('alert')).toHaveTextContent('"other.exe" לא הועלה');
+    // One valid file is left, so it is staged on its own.
+    await userEvent.click(screen.getByRole('button', { name: 'העלה קובץ' }));
+    expect(onFiles).toHaveBeenCalledWith([good], undefined);
+  });
+
+  it('shows the reason when every chosen file is turned away', async () => {
+    const { container } = render(<FileUpload onFile={() => {}} onFiles={() => {}} validate={() => 'לא נתמך'} />);
+    await userEvent.upload(input(container), new File(['x'], 'a.exe'), { applyAccept: false });
+    expect(screen.getByRole('alert')).toHaveTextContent('לא נתמך');
+    expect(screen.queryByRole('button', { name: 'העלה קובץ' })).not.toBeInTheDocument();
+  });
+
+  it('still takes only one file when no list handler is given', async () => {
+    const onFile = vi.fn();
+    const { container } = render(<FileUpload onFile={onFile} />);
+    expect(input(container)).not.toHaveAttribute('multiple');
+    const [first] = files();
+    await userEvent.upload(input(container), first!);
+    await userEvent.click(screen.getByRole('button', { name: 'העלה קובץ' }));
+    expect(onFile).toHaveBeenCalledWith(first, undefined);
+  });
+});

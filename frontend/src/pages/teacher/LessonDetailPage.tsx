@@ -11,6 +11,8 @@ import { Badge } from '@/components/ui/badge';
 import { BackLink } from '@/components/ui/back-link';
 import { LinkExistingFile } from '@/components/teacher/LinkExistingFile';
 import { FileUpload } from '@/components/ui/file-upload';
+import { ATTACHMENT_ACCEPT, attachmentProblem } from '@/lib/attachment-validation';
+import { useAttachmentUploads } from '@/hooks/useAttachmentUploads';
 import { PreviewableTypes } from '@/components/ui/previewable-types';
 import { MarkdownRenderer } from '@/components/ui/markdown-renderer';
 import { PrintButton } from '@/components/ui/print-button';
@@ -141,15 +143,9 @@ export default function LessonDetailPage({ lessonId, lessonNumber }: Partial<Les
     if (assignment && tab !== 'assignments') setTab('assignments');
   }, [assignment, tab, setTab]);
 
-  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
-  const uploadFileMutation = useMutation({
-    mutationFn: (vars: { file: File; name?: string }) => {
-      setUploadProgress(0);
-      return lessonsApi.uploadFile(id!, vars.file, vars.name, setUploadProgress);
-    },
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['lesson', id] }); toast.success('הקובץ הועלה'); },
-    onError: (e: any) => toast.error(getApiErrorMessage(e, 'העלאת הקובץ נכשלה')),
-    onSettled: () => setUploadProgress(null),
+  const attachments = useAttachmentUploads({
+    uploadOne: (file, name, onProgress) => lessonsApi.uploadFile(id!, file, name, onProgress),
+    onUploaded: () => qc.invalidateQueries({ queryKey: ['lesson', id] }),
   });
 
   const deleteLessonMutation = useMutation({
@@ -301,8 +297,11 @@ export default function LessonDetailPage({ lessonId, lessonNumber }: Partial<Les
           <FileUpload
             withName
             hint={<PreviewableTypes className="mt-1.5" />}
-            onFile={(file, name) => uploadFileMutation.mutate({ file, name })}
-            label={uploadFileMutation.isPending ? `מעלה... ${uploadProgress ?? 0}%` : 'גרור קובץ להעלאה או לחצי לבחירה'}
+            onFile={() => {}}
+            onFiles={attachments.upload}
+            validate={attachmentProblem}
+            accept={ATTACHMENT_ACCEPT}
+            label={attachments.label('גרור קבצים להעלאה או לחצי לבחירה')}
           />
           <LinkExistingFile target="lesson" targetId={lesson.id} onLinked={() => qc.invalidateQueries({ queryKey: ['lesson', id] })} />
           <FileGallery source="lesson"

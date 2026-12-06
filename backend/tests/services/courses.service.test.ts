@@ -253,6 +253,16 @@ describe('courses.service create/update + links + files', () => {
     expect(r.url).toMatch(/^\/files\/download\//);
   });
 
+  it('uploadCourseFile refuses an unsupported type naming the file, and releases a direct upload', async () => {
+    process.env.CLOUDINARY_CLOUD_NAME = 'our-cloud';
+    const url = 'https://res.cloudinary.com/our-cloud/raw/upload/v1/courses/virus.exe';
+    const err: any = await uploadCourseFile('c1', { url, bytes: 10, originalName: 'virus.exe' }, undefined, 'u1').catch((e) => e);
+    expect(err).toMatchObject({ status: 400 });
+    expect(err.clientMessage).toContain('virus.exe');
+    expect(discardMock).toHaveBeenCalledWith(url, 'u1');
+    expect(p.courseFile.create).not.toHaveBeenCalled();
+  });
+
   it('uploadCourseFile stores an already-uploaded url without calling Cloudinary again', async () => {
     process.env.CLOUDINARY_CLOUD_NAME = 'our-cloud';
     const url = 'https://res.cloudinary.com/our-cloud/image/upload/v1/courses/x.pdf';
