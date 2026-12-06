@@ -14,6 +14,7 @@ import { unwrap } from '@/lib/api-utils';
 import type { CourseDTO } from '@/types';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { useQueryParam } from '@/hooks/useQueryParam';
+import { sortCourses } from '@/lib/sort';
 
 // Each card gets its own accent so the grid reads like colourful tabbed sheets.
 const ACCENTS = ['clay', 'indigo', 'sage', 'butter', 'coral'] as const;
@@ -42,7 +43,7 @@ export default function CoursesPage() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['courses'] }),
   });
 
-  const allCourses: CourseDTO[] = unwrap(data)?.courses ?? [];
+  const allCourses: CourseDTO[] = sortCourses(unwrap(data)?.courses ?? []);
   const courses = visibleOnly ? allCourses.filter((c) => !c.hidden) : allCourses;
 
   if (isLoading)

@@ -9,11 +9,12 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { STATUS_META, STATUS_ORDER, attendanceRate, formatDay } from '@/lib/attendance';
 import { cn } from '@/lib/utils';
 import { usePageTitle } from '@/hooks/usePageTitle';
+import { sortByName } from '@/lib/sort';
 
 export default function AttendancePage() {
   usePageTitle('הנוכחות שלי');
   const { data, isLoading, isError } = useQuery({ queryKey: ['my-attendance'], queryFn: () => attendanceApi.getMine() });
-  const courses = data?.data.data.courses ?? [];
+  const courses = sortByName(data?.data.data.courses ?? [], (c) => c.courseName);
   const [courseId, setCourseId] = useState<string | null>(null);
   const course = courses.find((c) => c.courseId === courseId) ?? courses[0];
 

@@ -12,6 +12,7 @@ import { cn, formatDate, isOverdue } from '@/lib/utils';
 import { unwrap } from '@/lib/api-utils';
 import type { PendingAssignment } from '@/types';
 import { studentAssignmentPath } from '@/components/lesson/LessonRoute';
+import { sortCourses } from '@/lib/sort';
 
 // Slight rotation per card gives the row a hand-tacked, sheet-on-a-board look.
 const CARD_ACCENTS = ['clay', 'indigo', 'sage', 'butter', 'coral'] as const;
@@ -34,7 +35,7 @@ export default function StudentHomePage() {
   const { data: coursesData, isLoading: coursesLoading } = useQuery({ queryKey: ['courses'], queryFn: () => coursesApi.list() });
   const { data: mineData } = useQuery({ queryKey: ['mine'], queryFn: () => submissionsApi.mine() });
 
-  const courses = coursesData?.data.data.courses ?? [];
+  const courses = sortCourses(coursesData?.data.data.courses ?? []);
   const mine = unwrap(mineData);
   const pending: PendingAssignment[] = mine?.pending ?? [];
   const [search, setSearch] = useQueryParam('q');

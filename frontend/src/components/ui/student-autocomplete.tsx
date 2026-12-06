@@ -4,6 +4,7 @@ import { studentsApi, type StudentSearchResult } from '@/api/students.api';
 import { Input } from '@/components/ui/input';
 import { useListboxNavigation } from '@/hooks/useListboxNavigation';
 import { cn } from '@/lib/utils';
+import { LtrText } from '@/components/ui/ltr-text';
 
 interface StudentAutocompleteProps {
   onSelect: (student: StudentSearchResult) => void;
@@ -82,7 +83,7 @@ export function StudentAutocomplete({ onSelect, onNoMatch, placeholder = 'חפש
               className={cn(optionClass(i), 'cursor-pointer')}
             >
               <span className="font-medium text-ink">{entry.student.name}</span>
-              <span className="text-ink/50"> · <bdi dir="ltr">{entry.student.email}</bdi></span>
+              <span className="text-ink/50"> · <LtrText>{entry.student.email}</LtrText></span>
               {entry.student.groupNames.length > 0 && (
                 <span className="block text-xs text-ink/40">{entry.student.groupNames.join(', ')}</span>
               )}

@@ -34,6 +34,15 @@ describe('GroupsPage', () => {
     expect(screen.getByText('12 תלמידות')).toBeInTheDocument();
   });
 
+  it('lists the groups alphabetically with numbers in numeric order', async () => {
+    const make = (id: string, name: string) => ({ id, name, createdAt: '', studentCount: 1, courseCount: 0 });
+    listMock.mockResolvedValue({ data: { data: { groups: [make('a', 'כיתה 10'), make('b', 'כיתה 2'), make('c', 'אולפנה')] } } });
+    const { container } = renderWithProviders(<GroupsPage />);
+    await screen.findByText('אולפנה');
+    const titles = [...container.querySelectorAll('p.font-display')].map((p) => p.textContent);
+    expect(titles).toEqual(['אולפנה', 'כיתה 2', 'כיתה 10']);
+  });
+
   it('shows the empty state when there are no groups', async () => {
     listMock.mockResolvedValue({ data: { data: { groups: [] } } });
     renderWithProviders(<GroupsPage />);
@@ -90,8 +99,7 @@ describe('GroupsPage', () => {
       listMock.mockResolvedValue({ data: { data: { groups } } });
       renderWithProviders(<GroupsPage />);
       await screen.findByText('סמינר X קבוצה א 2026');
-      await userEvent.click(screen.getAllByRole('button', { name: /עריכה/ })[1]);
-      expect(navigate).toHaveBeenCalledWith('/teacher/groups/g2/edit');
+      expect(screen.getAllByRole('link', { name: /עריכה/ })[1]).toHaveAttribute('href', '/teacher/groups/g2/edit');
     });
 
     it('deletes a group only once she confirms, warning how many courses go with it', async () => {

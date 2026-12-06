@@ -12,7 +12,8 @@ import { getApiErrorMessage } from '@/lib/errors';
 import { parseEmailList } from '@/lib/emails';
 import { unwrap } from '@/lib/api-utils';
 import { groupDisplayName } from '@/lib/utils';
-import { sortByName } from '@/lib/sort';
+import { sortGroups } from '@/lib/sort';
+import { LtrText } from '@/components/ui/ltr-text';
 
 /** The calls a scope (a lesson or a course) offers for managing who is let in beyond its group. */
 export type AccessScopeApi = Pick<typeof lessonsApi, 'getAccess' | 'grantAccess' | 'grantAccessBulk' | 'revokeAccess'>;
@@ -58,7 +59,7 @@ export function AccessGrantPanel({ scopeId, api, queryKey, title, description }:
   const granted = unwrap(accessData)?.students ?? [];
 
   const { data: groupsData } = useQuery({ queryKey: ['groups'], queryFn: () => groupsApi.list() });
-  const groups = sortByName(unwrap(groupsData)?.groups ?? [], groupDisplayName);
+  const groups = sortGroups(unwrap(groupsData)?.groups ?? []);
 
   const grantMutation = useMutation({
     mutationFn: (studentId: string) => api.grantAccess(scopeId, studentId),
@@ -187,7 +188,7 @@ export function AccessGrantPanel({ scopeId, api, queryKey, title, description }:
           <ul className="space-y-1">
             {notFoundEmails.map((email) => (
               <li key={email} className="flex items-center justify-between gap-2 text-xs">
-                <bdi dir="ltr" className="text-ink/70">{email}</bdi>
+                <LtrText className="text-ink/70">{email}</LtrText>
                 <Button
                   type="button"
                   variant="link"
@@ -212,7 +213,7 @@ export function AccessGrantPanel({ scopeId, api, queryKey, title, description }:
               <div key={s.id} className="flex items-center justify-between gap-3 px-4 py-2">
                 <div className="min-w-0">
                   <p className="truncate text-sm font-medium">{s.name}</p>
-                  <p dir="ltr" className="truncate text-right text-xs text-ink/50">{s.email}</p>
+                  <p className="truncate text-xs text-ink/50"><LtrText>{s.email}</LtrText></p>
                 </div>
                 <Button
                   size="sm"

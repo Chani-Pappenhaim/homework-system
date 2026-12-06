@@ -75,7 +75,7 @@ describe('ReportsPage filters', () => {
     coursesList.mockResolvedValue({ data: { data: { courses: sameNameCourses } } });
     renderWithProviders(<ReportsPage />);
     const courses = screen.getByRole('combobox', { name: 'סינון לפי קורס' });
-    await waitFor(() => expect(optionNames(courses)).toEqual(['כל הקורסים', 'React · קבוצה א', 'React · קבוצה ב', 'Node']));
+    await waitFor(() => expect(optionNames(courses)).toEqual(['כל הקורסים', 'Node', 'React · קבוצה א', 'React · קבוצה ב']));
   });
 
   it("narrows the course list to the chosen group's courses", async () => {
@@ -85,7 +85,7 @@ describe('ReportsPage filters', () => {
     renderWithProviders(<ReportsPage />);
     await screen.findByRole('option', { name: 'קבוצה ב 2026' });
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'סינון לפי קבוצה' }), 'g2');
-    expect(optionNames(screen.getByRole('combobox', { name: 'סינון לפי קורס' }))).toEqual(['כל הקורסים', 'React', 'Node']);
+    expect(optionNames(screen.getByRole('combobox', { name: 'סינון לפי קורס' }))).toEqual(['כל הקורסים', 'Node', 'React']);
   });
 
   it('clears a chosen course that does not belong to the newly chosen group', async () => {

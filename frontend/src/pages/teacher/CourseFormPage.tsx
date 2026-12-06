@@ -29,6 +29,7 @@ import { getApiErrorMessage } from '@/lib/errors';
 import { clearedDeadlinesNote } from '@/components/lesson/LessonCopyModal';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { useTabParam } from '@/hooks/useTabParam';
+import { sortGroups } from '@/lib/sort';
 
 const COURSE_TABS = ['details', 'links'] as const;
 
@@ -65,7 +66,7 @@ export default function CourseFormPage(props: Partial<CoursePageProps>) {
 
   const course = courseData?.data.data.course;
   usePageTitle(isEdit ? 'עריכת קורס' : 'קורס חדש', course?.name);
-  const groups = groupsData?.data.data.groups ?? [];
+  const groups = sortGroups(groupsData?.data.data.groups ?? []);
 
   useSyncedForm(
     course,

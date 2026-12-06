@@ -11,6 +11,8 @@ import { cn, groupDisplayName } from '@/lib/utils';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { useTabParam } from '@/hooks/useTabParam';
 import { useDeleteGroup } from '@/hooks/useDeleteGroup';
+import { LtrText } from '@/components/ui/ltr-text';
+import { sortCourses } from '@/lib/sort';
 
 const GROUP_TABS = ['courses', 'students'] as const;
 
@@ -121,7 +123,7 @@ export default function GroupDetailPage() {
               <p className="text-sm text-ink/50">אין קורסים בקבוצה זו עדיין</p>
             ) : (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {group.courses.map((c) => (
+                {sortCourses(group.courses).map((c) => (
                   <div key={c.id} className="lift rounded-lg border border-rule bg-sheet px-4 py-3 shadow-soft">
                     <Link to={`/teacher/courses/${c.id}`}
                       onMouseEnter={() => qc.prefetchQuery({ queryKey: ['course', c.id], queryFn: () => coursesApi.get(c.id) })}
@@ -163,7 +165,7 @@ export default function GroupDetailPage() {
               <div key={s.id} className="flex items-center justify-between gap-3 px-5 py-3">
                 <div>
                   <Link to={`/teacher/students/${s.id}`} className="text-sm font-medium text-ink hover:underline" title="לדף התלמידה - עריכה ומחיקת החשבון">{s.name}</Link>
-                  <p className="text-xs text-ink/50">{s.email}</p>
+                  <p className="text-xs text-ink/50"><LtrText>{s.email}</LtrText></p>
                   <p className="text-xs text-ink/50 flex items-center gap-1 mt-0.5">
                     <Github size={11} /> {s.githubUsername || 'לא הוזן שם משתמש GitHub'}
                   </p>

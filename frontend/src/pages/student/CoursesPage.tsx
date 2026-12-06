@@ -7,6 +7,7 @@ import { Tape } from '@/components/decor';
 import { PageHeader } from '@/components/ui/page-header';
 import { cn } from '@/lib/utils';
 import { usePageTitle } from '@/hooks/usePageTitle';
+import { sortCourses } from '@/lib/sort';
 
 // Slight rotation per card gives the row a hand-tacked, sheet-on-a-board look.
 const CARD_ACCENTS = ['clay', 'indigo', 'sage', 'butter', 'coral'] as const;
@@ -30,7 +31,7 @@ export default function StudentCoursesPage() {
     qc.prefetchQuery({ queryKey: ['course', courseId], queryFn: () => coursesApi.get(courseId) });
   }
   const { data: coursesData, isLoading } = useQuery({ queryKey: ['courses'], queryFn: () => coursesApi.list() });
-  const courses = coursesData?.data.data.courses ?? [];
+  const courses = sortCourses(coursesData?.data.data.courses ?? []);
   const [search, setSearch] = useQueryParam('q');
   const q = search.trim().toLowerCase();
   const filteredCourses = q ? courses.filter((c) => c.name?.toLowerCase().includes(q)) : courses;

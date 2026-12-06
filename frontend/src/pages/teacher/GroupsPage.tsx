@@ -15,6 +15,7 @@ import { unwrap } from '@/lib/api-utils';
 import type { GroupDTO } from '@/types';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { useDeleteGroup } from '@/hooks/useDeleteGroup';
+import { sortGroups } from '@/lib/sort';
 
 const ACCENTS = ['indigo', 'sage', 'clay', 'butter', 'coral'] as const;
 const ICON_TINT: Record<(typeof ACCENTS)[number], string> = {
@@ -35,7 +36,7 @@ export default function GroupsPage() {
     queryFn: () => groupsApi.list(),
   });
 
-  const groups: GroupDTO[] = unwrap(data)?.groups ?? [];
+  const groups: GroupDTO[] = sortGroups(unwrap(data)?.groups ?? []);
   // Free text over the whole name the teacher sees - seminar, name and year.
   const q = search.trim().toLowerCase();
   const shown = q ? groups.filter((g) => groupDisplayName(g).toLowerCase().includes(q)) : groups;

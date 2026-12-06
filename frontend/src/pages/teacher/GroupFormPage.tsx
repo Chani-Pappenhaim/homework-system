@@ -22,6 +22,7 @@ import { useToast } from '@/components/ui/toast';
 import { getApiErrorMessage } from '@/lib/errors';
 import { downloadBlob, groupDisplayName } from '@/lib/utils';
 import { usePageTitle } from '@/hooks/usePageTitle';
+import { LtrText } from '@/components/ui/ltr-text';
 
 export default function GroupFormPage() {
   const { id } = useParams();
@@ -250,7 +251,7 @@ export default function GroupFormPage() {
                     <div>
                       <Link to={`/teacher/students/${s.id}`} className="text-sm font-medium text-ink hover:underline" title="לדף התלמידה - עריכה ומחיקת החשבון">{s.name}</Link>
                       <p className="flex items-center gap-1 text-xs text-ink/50">
-                        {s.email}
+                        <LtrText>{s.email}</LtrText>
                         {s.emailVerified
                           ? <span title="המייל אומת"><MailCheck size={12} className="text-sage" /></span>
                           : <span title="המייל עדיין לא אומת"><MailWarning size={12} className="text-coral" /></span>}
