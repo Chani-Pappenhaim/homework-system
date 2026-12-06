@@ -1,8 +1,8 @@
 import { toExternalUrl } from '@/lib/utils';
 import { lessonPath, type CoursePageProps } from '@/components/lesson/LessonRoute';
-import { useParams, useNavigate } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ExternalLink, Check } from 'lucide-react';
+import { ExternalLink, Check, Lock } from 'lucide-react';
 import { coursesApi } from '@/api/courses.api';
 import { lessonsApi } from '@/api/lessons.api';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -16,7 +16,6 @@ export default function StudentCourseDetailPage(props: Partial<CoursePageProps>)
   const params = useParams<{ id: string }>();
   const id = props.courseId ?? params.id;
   const courseSlug = props.courseSlug ?? id;
-  const navigate = useNavigate();
   const qc = useQueryClient();
 
   const { data, isLoading } = useQuery({
@@ -64,11 +63,26 @@ export default function StudentCourseDetailPage(props: Partial<CoursePageProps>)
       <Card accent="indigo">
         <CardHeader><h2 className="font-display text-base font-bold">שיעורים</h2></CardHeader>
         <CardContent>
+          {course.lessons.some((l) => l.locked) && (
+            <p className="mb-3 text-xs text-ink-soft">קיבלת גישה לשיעורים מסוימים בקורס זה בלבד. שאר השיעורים נעולים.</p>
+          )}
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {course.lessons.map((l, i) => (
-              <button
+            {course.lessons.map((l, i) => l.locked ? (
+              <div
                 key={l.id}
-                onClick={() => navigate(lessonPath('student', courseSlug!, i + 1, l.topic))}
+                aria-disabled="true"
+                title="אין הרשאה לשיעור זה"
+                className="flex items-center gap-3 rounded-lg border border-dashed border-rule bg-ground/40 p-2 text-start opacity-70"
+              >
+                <span className="grid size-10 shrink-0 place-items-center rounded-lg border border-rule bg-ground font-display text-base font-bold text-ink-soft">
+                  {i + 1}
+                </span>
+                <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink-soft">{l.topic}</span>
+                <Lock size={14} className="shrink-0 text-ink-soft" />
+              </div>
+            ) : (
+              <Link
+                key={l.id} to={lessonPath('student', courseSlug!, i + 1, l.topic)}
                 onMouseEnter={() => prefetchLesson(l.id)}
                 onFocus={() => prefetchLesson(l.id)}
                 title={l.completed ? `${l.topic} (הושלם)` : l.topic}
@@ -88,7 +102,7 @@ export default function StudentCourseDetailPage(props: Partial<CoursePageProps>)
                   {i + 1}
                 </span>
                 <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink">{l.topic}</span>
-              </button>
+              </Link>
             ))}
           </div>
         </CardContent>

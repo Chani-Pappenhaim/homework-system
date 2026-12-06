@@ -32,7 +32,7 @@ const { confirmMock, discardMock } = vi.hoisted(() => ({ confirmMock: vi.fn(), d
 vi.mock('../../src/services/pending-uploads.service', () => ({ confirmUpload: confirmMock, discardPendingUpload: discardMock }));
 vi.mock('../../src/services/access.service', () => ({
   assertLessonAccess: assertLessonAccessMock,
-  assertCourseAccess: assertCourseAccessMock,
+  getCourseReach: assertCourseAccessMock,
 }));
 
 import { prisma } from '../../src/config/prisma';
@@ -84,6 +84,14 @@ describe('lessons.service.getLessons', () => {
     expect(p.lesson.findMany.mock.calls[0][0].include._count.select.assignments).toEqual({ where: { hidden: false } });
     await getLessons('c1', 'admin', 'ADMIN');
     expect(p.lesson.findMany.mock.calls[1][0].include._count.select.assignments).toEqual({ where: {} });
+  });
+  it('lists only the granted lessons for a student let into single lessons', async () => {
+    assertCourseAccessMock.mockResolvedValue({ kind: 'lessons', lessonIds: new Set(['l2']) });
+    p.lesson.findMany.mockResolvedValue([]);
+    await getLessons('c1', 's1', 'STUDENT');
+    expect(p.lesson.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { courseId: 'c1', hidden: false, id: { in: ['l2'] } },
+    }));
   });
   it('maps assignmentCount from _count', async () => {
     p.lesson.findMany.mockResolvedValue([

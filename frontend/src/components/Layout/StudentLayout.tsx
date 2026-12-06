@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { NavLink, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useNavigate } from 'react-router-dom';
 import PageOutlet from '@/components/Layout/PageOutlet';
 import { preloadPage } from '@/lib/pages';
 import { BottomBars, BOTTOM_BARS_SPACE, type NavItem } from '@/components/Layout/BottomBars';
@@ -54,19 +54,19 @@ export default function StudentLayout() {
     <div className={cn('flex min-h-screen flex-col bg-graph', BOTTOM_BARS_SPACE)} dir="rtl">
       <header className="sticky top-0 z-30 border-b border-rule bg-sheet/80 backdrop-blur-sm">
         <div className="flex h-16 items-center gap-4 px-5 md:px-6">
-          <button onClick={() => navigate('/student')}>
+          <Link to="/student">
             <Brand />
-          </button>
+          </Link>
 
           <div className="mr-auto flex items-center gap-3">
             <div className="flex items-center gap-2 border-r border-rule pr-3">
-              <button onClick={() => navigate('/student/profile')} title="הפרופיל שלי" className="flex items-center gap-2">
+              <Link to="/student/profile" title="הפרופיל שלי" className="flex items-center gap-2">
               <Avatar name={name} src={user?.avatarUrl} />
               <div className="hidden text-right leading-tight sm:block">
                 <div className="text-xs font-semibold text-ink">{name}</div>
                 <div className="text-[10px] text-ink-soft">תלמידה</div>
               </div>
-              </button>
+              </Link>
               <button onClick={handleLogout} title="יציאה" className="text-ink-soft hover:text-coral">
                 <LogOut size={15} />
               </button>

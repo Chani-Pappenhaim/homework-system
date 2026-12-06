@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { Download, ClipboardCheck, Upload } from 'lucide-react';
 import { gradesApi } from '@/api/grades.api';
@@ -20,6 +20,8 @@ import type { ReportRow } from '@/types';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { useQueryParams } from '@/hooks/useQueryParam';
 import { submissionPath } from '@/components/lesson/LessonRoute';
+import { LtrText } from '@/components/ui/ltr-text';
+import { compareNames, sortCourses, sortGroups } from '@/lib/sort';
 
 /**
  * Option labels for a filter dropdown: a name that appears more than once
@@ -37,7 +39,6 @@ export function distinctLabels<T>(items: T[], name: (item: T) => string, detail:
 
 export default function ReportsPage() {
   usePageTitle('דוחות');
-  const navigate = useNavigate();
   // The filters live in the address: deep-linked from a course page ("בדיקה" there
   // jumps straight to that course's reports) and from a group's student list
   // ("הגשות" there opens one student's submissions), and kept when coming back.
@@ -79,15 +80,15 @@ export default function ReportsPage() {
     queryFn: () => gradesApi.report(filters),
   });
 
-  const groups = unwrap(groupsData)?.groups ?? [];
+  const groups = sortGroups(unwrap(groupsData)?.groups ?? []);
   // A chosen group narrows the course list to that group's courses
-  const courses = (unwrap(coursesData)?.courses ?? []).filter((c) => !groupId || c.groupId === groupId);
+  const courses = sortCourses((unwrap(coursesData)?.courses ?? []).filter((c) => !groupId || c.groupId === groupId));
   const courseLabels = distinctLabels(courses, (c) => c.name, (c) => c.groupName);
   const report: ReportRow[] = unwrap(reportData)?.report ?? [];
   const studentOptions: { id: string; name: string; email: string }[] = (groupId
     ? (unwrap(groupData)?.group.students ?? [])
     : (unwrap(allStudentsData)?.students ?? [])
-  ).slice().sort((a, b) => a.name.localeCompare(b.name, 'he'));
+  ).slice().sort((a, b) => compareNames(a.name, b.name));
   const studentLabels = distinctLabels(studentOptions, (s) => s.name, (s) => s.email);
 
   const changeGroup = (next: string) => {
@@ -234,7 +235,7 @@ export default function ReportsPage() {
                   <tr key={i} className="transition-colors hover:bg-butter/15">
                     <td className="px-4 py-3">
                       <p className="font-medium text-ink">{r.studentName}</p>
-                      <p className="text-xs text-ink/50">{r.studentEmail}</p>
+                      <p className="text-xs text-ink/50"><LtrText>{r.studentEmail}</LtrText></p>
                     </td>
                     <td className="px-4 py-3 text-ink/70">{r.groupName}</td>
                     <td className="px-4 py-3 text-ink/70">{r.courseName}</td>
@@ -265,10 +266,11 @@ export default function ReportsPage() {
                     <td className="px-4 py-3">
                       <Button
                         size="sm"
-                        variant="outline"
-                        onClick={() => navigate(submissionPath(r.lessonId, r.assignmentId, r.submissionId))}
-                      >
-                        <ClipboardCheck size={12} /> בדיקה
+                        variant="outline" asChild>
+                        <Link to={submissionPath(r.lessonId, r.assignmentId, r.submissionId)}>
+                          <ClipboardCheck size={12} /> בדיקה
+                      
+                        </Link>
                       </Button>
                     </td>
                   </tr>

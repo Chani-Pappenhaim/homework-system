@@ -34,6 +34,8 @@ import { useMessageDialogs } from '@/hooks/useMessageDialogs';
 import { threadQueryKey, useOpenThread, useToggleReaction } from '@/hooks/useOpenThread';
 import { useConfirm } from '@/components/ui/use-confirm';
 import { submissionPath } from '@/components/lesson/LessonRoute';
+import { LtrText } from '@/components/ui/ltr-text';
+import { sortGroups } from '@/lib/sort';
 
 const SEARCH_DELAY_MS = 300;
 
@@ -85,7 +87,7 @@ export default function TeacherMessagesPage() {
     queryFn: () => groupsApi.list(),
     enabled: composeOpen && composeTo === 'group',
   });
-  const groups = groupsData?.data.data.groups ?? [];
+  const groups = sortGroups(groupsData?.data.data.groups ?? []);
   const [composeText, setComposeText] = useState('');
   const bottomRef = useRef<HTMLDivElement>(null);
 
@@ -477,7 +479,7 @@ export default function TeacherMessagesPage() {
                 <div className="flex items-center justify-between rounded-input border border-rule bg-ground/40 px-3 py-2">
                   <span className="text-sm text-ink">
                     <span className="font-medium">{composeStudent.name}</span>
-                    <span className="text-ink/50"> · {composeStudent.email}</span>
+                    <span className="text-ink/50"> · <LtrText>{composeStudent.email}</LtrText></span>
                   </span>
                   <button
                     onClick={() => setComposeStudent(null)}

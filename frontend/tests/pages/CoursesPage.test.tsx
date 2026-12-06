@@ -19,6 +19,18 @@ beforeEach(() => {
   list.mockResolvedValue({ data: { data: { courses: [course('c1', 'פייתון', false), course('c2', 'ישן', true)] } } });
 });
 
+describe('CoursesPage order', () => {
+  it('lists the courses alphabetically with numbers in numeric order, not in creation order', async () => {
+    list.mockResolvedValue({ data: { data: { courses: [
+      course('c1', 'שיעור 10', false), course('c2', 'תנ"ך', false), course('c3', 'שיעור 2', false), course('c4', 'אמונה', false),
+    ] } } });
+    const { container } = renderWithProviders(<CoursesPage />);
+    await screen.findByText('אמונה');
+    const titles = [...container.querySelectorAll('p.font-display')].map((p) => p.textContent);
+    expect(titles).toEqual(['אמונה', 'שיעור 2', 'שיעור 10', 'תנ"ך']);
+  });
+});
+
 describe('CoursesPage visible-only filter', () => {
   it('shows every course, hidden ones included, until the filter is ticked', async () => {
     renderWithProviders(<CoursesPage />);

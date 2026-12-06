@@ -42,11 +42,10 @@ describe('StudentCourseDetailPage', () => {
     expect(screen.getByText('סילבוס.pdf')).toBeInTheDocument();
   });
 
-  it('navigates to a lesson when its numbered bubble is clicked', async () => {
+  it('links each lesson bubble to its page', async () => {
     renderPage();
     await screen.findByRole('heading', { name: 'קורס פייתון' });
-    await userEvent.click(screen.getByRole('button', { name: /^2\s*b$/ }));
-    expect(navigate).toHaveBeenCalledWith('/student/courses/c1/lessons/2-b');
+    expect(screen.getByRole('link', { name: /^2\s*b$/ })).toHaveAttribute('href', '/student/courses/c1/lessons/2-b');
   });
 
   it('shows a not-found message when the course is missing', async () => {

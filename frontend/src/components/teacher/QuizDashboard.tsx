@@ -2,6 +2,7 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { cn, formatDateTime } from '@/lib/utils';
 import type { QuizQuestionStatsDTO, QuizResultsDTO } from '@/types';
 import { MarkdownText } from '@/components/ui/markdown-renderer';
+import { LtrText } from '@/components/ui/ltr-text';
 
 /**
  * Per-question breakdown of quiz results, ordered by lowest correct rate,
@@ -162,7 +163,7 @@ export default function QuizDashboard({ data }: { data: QuizResultsDTO }) {
                 <tr key={i}>
                   <td className="px-5 py-3">
                     <p className="font-medium text-ink">{r.studentName}</p>
-                    <p className="text-xs text-ink/50">{r.studentEmail}</p>
+                    <p className="text-xs text-ink/50"><LtrText>{r.studentEmail}</LtrText></p>
                   </td>
                   <td className="px-3 py-3 font-semibold tabular text-ink">{Math.round(r.score)}%</td>
                   <td className="px-3 py-3 text-xs text-ink/70">{formatDateTime(r.takenAt)}</td>

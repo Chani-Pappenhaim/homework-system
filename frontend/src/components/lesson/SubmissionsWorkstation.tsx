@@ -13,6 +13,7 @@ import { GradePanel } from '@/components/lesson/GradePanel';
 import { cn, formatDateTime } from '@/lib/utils';
 import { unwrap } from '@/lib/api-utils';
 import type { AssignmentDTO, SubmissionDTO } from '@/types';
+import { LtrText } from '@/components/ui/ltr-text';
 
 const feedbackOnly = (s: SubmissionDTO) => Boolean(s.grade?.feedback) && s.grade?.contentScore == null && s.grade?.submissionScore == null;
 const awaiting = (s: SubmissionDTO) => s.awaitingReview ?? !s.grade;
@@ -196,7 +197,7 @@ export function SubmissionsWorkstation({ assignment, selectedId, onSelect, onDir
             <div>
               <h3 className="font-display text-lg font-bold text-ink">{current.studentName}</h3>
               <p className="text-xs text-ink/50">
-                {current.studentEmail} · הוגש {formatDateTime(current.submittedAt)}
+                <LtrText>{current.studentEmail}</LtrText> · הוגש {formatDateTime(current.submittedAt)}
                 {current.isLate && <Badge variant="warning" className="mr-1.5">איחור</Badge>}
               </p>
             </div>

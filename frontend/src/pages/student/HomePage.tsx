@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { Clock, TrendingUp, ArrowLeft } from 'lucide-react';
 import { SearchField } from '@/components/ui/search-field';
 import { useQueryParam } from '@/hooks/useQueryParam';
@@ -12,6 +12,7 @@ import { cn, formatDate, isOverdue } from '@/lib/utils';
 import { unwrap } from '@/lib/api-utils';
 import type { PendingAssignment } from '@/types';
 import { studentAssignmentPath } from '@/components/lesson/LessonRoute';
+import { sortCourses } from '@/lib/sort';
 
 // Slight rotation per card gives the row a hand-tacked, sheet-on-a-board look.
 const CARD_ACCENTS = ['clay', 'indigo', 'sage', 'butter', 'coral'] as const;
@@ -29,13 +30,12 @@ const ACCENT_CLASSES: Record<(typeof CARD_ACCENTS)[number], { bar: string; text:
 
 export default function StudentHomePage() {
   const user = useAuthStore((s) => s.user);
-  const navigate = useNavigate();
   const qc = useQueryClient();
 
   const { data: coursesData, isLoading: coursesLoading } = useQuery({ queryKey: ['courses'], queryFn: () => coursesApi.list() });
   const { data: mineData } = useQuery({ queryKey: ['mine'], queryFn: () => submissionsApi.mine() });
 
-  const courses = coursesData?.data.data.courses ?? [];
+  const courses = sortCourses(coursesData?.data.data.courses ?? []);
   const mine = unwrap(mineData);
   const pending: PendingAssignment[] = mine?.pending ?? [];
   const [search, setSearch] = useQueryParam('q');
@@ -115,9 +115,8 @@ export default function StudentHomePage() {
               const pct = total > 0 ? Math.round((done / total) * 100) : 0;
               const accent = CARD_ACCENTS[i % CARD_ACCENTS.length];
               return (
-                <button
-                  key={c.id}
-                  onClick={() => navigate(`/student/courses/${c.id}`)}
+                <Link
+                  key={c.id} to={`/student/courses/${c.id}`}
                   onMouseEnter={() => prefetchCourse(c.id)}
                   onFocus={() => prefetchCourse(c.id)}
                   className="sheet lift relative overflow-hidden p-0 text-right"
@@ -149,7 +148,7 @@ export default function StudentHomePage() {
                       </div>
                     </div>
                   </div>
-                </button>
+                </Link>
               );
             })}
           </div>
@@ -168,9 +167,8 @@ export default function StudentHomePage() {
               {pending.map((p) => {
                 const overdue = p.deadline && isOverdue(p.deadline);
                 return (
-                  <button
-                    key={p.assignmentId}
-                    onClick={() => navigate(p.lessonId ? studentAssignmentPath(p.lessonId, p.assignmentId) : '/student/assignments')}
+                  <Link
+                    key={p.assignmentId} to={p.lessonId ? studentAssignmentPath(p.lessonId, p.assignmentId) : '/student/assignments'}
                     onMouseEnter={() => p.lessonId && prefetchLesson(p.lessonId)}
                     onFocus={() => p.lessonId && prefetchLesson(p.lessonId)}
                     className="flex w-full items-center gap-3 px-4 py-3 text-right transition-colors hover:bg-butter/10"
@@ -190,7 +188,7 @@ export default function StudentHomePage() {
                       </span>
                     )}
                     <ArrowLeft size={14} className="shrink-0 text-ink-soft" />
-                  </button>
+                  </Link>
                 );
               })}
             </div>

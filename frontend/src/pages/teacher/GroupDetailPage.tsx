@@ -11,6 +11,8 @@ import { cn, groupDisplayName } from '@/lib/utils';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { useTabParam } from '@/hooks/useTabParam';
 import { useDeleteGroup } from '@/hooks/useDeleteGroup';
+import { LtrText } from '@/components/ui/ltr-text';
+import { sortCourses } from '@/lib/sort';
 
 const GROUP_TABS = ['courses', 'students'] as const;
 
@@ -59,8 +61,11 @@ export default function GroupDetailPage() {
           </div>
         </div>
           <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => navigate(`/teacher/groups/${id}/edit`)}>
-              <Edit size={13} /> ערוך קבוצה
+            <Button variant="outline" size="sm" asChild>
+              <Link to={`/teacher/groups/${id}/edit`}>
+                <Edit size={13} /> ערוך קבוצה
+            
+              </Link>
             </Button>
             <Button
               variant="destructive"
@@ -105,8 +110,11 @@ export default function GroupDetailPage() {
               <h2 className="font-display text-base font-bold flex items-center gap-1.5">
                 <BookOpen size={15} className="text-clay" /> קורסים ({group.courses.length})
               </h2>
-              <Button size="sm" variant="secondary" onClick={() => navigate(`/teacher/courses/new?groupId=${id}`)}>
-                <Plus size={13} /> קורס לקבוצה
+              <Button size="sm" variant="secondary" asChild>
+                <Link to={`/teacher/courses/new?groupId=${id}`}>
+                  <Plus size={13} /> קורס לקבוצה
+              
+                </Link>
               </Button>
             </div>
           </CardHeader>
@@ -115,10 +123,9 @@ export default function GroupDetailPage() {
               <p className="text-sm text-ink/50">אין קורסים בקבוצה זו עדיין</p>
             ) : (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {group.courses.map((c) => (
+                {sortCourses(group.courses).map((c) => (
                   <div key={c.id} className="lift rounded-lg border border-rule bg-sheet px-4 py-3 shadow-soft">
-                    <button
-                      onClick={() => navigate(`/teacher/courses/${c.id}`)}
+                    <Link to={`/teacher/courses/${c.id}`}
                       onMouseEnter={() => qc.prefetchQuery({ queryKey: ['course', c.id], queryFn: () => coursesApi.get(c.id) })}
                       onFocus={() => qc.prefetchQuery({ queryKey: ['course', c.id], queryFn: () => coursesApi.get(c.id) })}
                       className="flex w-full items-center gap-2 text-right transition-colors hover:text-clay"
@@ -126,7 +133,7 @@ export default function GroupDetailPage() {
                       <BookOpen size={16} className="shrink-0 text-ink" />
                       <span className="text-sm font-medium text-ink truncate">{c.name}</span>
                       {c.hidden && <Badge variant="warning"><Lock size={10} className="ml-1" /> מוסתר</Badge>}
-                    </button>
+                    </Link>
                     <div className="mt-2 flex items-center justify-between border-t border-dashed border-rule/25 pt-2">
                       <p className="font-sans text-[11px] text-ink/70">{c.lessonCount} שיעורים</p>
                       <Button
@@ -158,7 +165,7 @@ export default function GroupDetailPage() {
               <div key={s.id} className="flex items-center justify-between gap-3 px-5 py-3">
                 <div>
                   <Link to={`/teacher/students/${s.id}`} className="text-sm font-medium text-ink hover:underline" title="לדף התלמידה - עריכה ומחיקת החשבון">{s.name}</Link>
-                  <p className="text-xs text-ink/50">{s.email}</p>
+                  <p className="text-xs text-ink/50"><LtrText>{s.email}</LtrText></p>
                   <p className="text-xs text-ink/50 flex items-center gap-1 mt-0.5">
                     <Github size={11} /> {s.githubUsername || 'לא הוזן שם משתמש GitHub'}
                   </p>
@@ -166,10 +173,11 @@ export default function GroupDetailPage() {
                 <Button
                   size="sm"
                   variant="outline"
-                  className="shrink-0"
-                  onClick={() => navigate(`/teacher/reports?groupId=${id}&studentId=${s.id}`)}
-                >
-                  <ClipboardList size={12} /> הגשות
+                  className="shrink-0" asChild>
+                  <Link to={`/teacher/reports?groupId=${id}&studentId=${s.id}`}>
+                    <ClipboardList size={12} /> הגשות
+                
+                  </Link>
                 </Button>
               </div>
             ))}

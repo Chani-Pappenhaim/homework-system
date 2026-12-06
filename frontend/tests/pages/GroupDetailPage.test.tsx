@@ -50,7 +50,6 @@ describe('GroupDetailPage', () => {
 
   it('opens the edit form', async () => {
     renderPage();
-    await userEvent.click(await screen.findByRole('button', { name: /ערוך קבוצה/ }));
-    expect(navigate).toHaveBeenCalledWith('/teacher/groups/g1/edit');
+    expect(await screen.findByRole('link', { name: /ערוך קבוצה/ })).toHaveAttribute('href', '/teacher/groups/g1/edit');
   });
 });

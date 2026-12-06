@@ -16,6 +16,7 @@ import { scoreTone } from '@/lib/scores';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { useQueryParam } from '@/hooks/useQueryParam';
 import { useDeleteStudent } from '@/hooks/useDeleteStudent';
+import { sortByName } from '@/lib/sort';
 
 const selectClass =
   'rounded-input border border-rule bg-sheet px-3 py-2 text-sm text-ink shadow-soft transition-colors focus:border-clay focus:outline-none';
@@ -107,7 +108,7 @@ export default function StudentsPage() {
   const students = unwrap(data)?.students ?? [];
 
   const groupOptions = useMemo(
-    () => [...new Set(students.flatMap((s) => s.groupNames))].sort((a, b) => a.localeCompare(b, 'he')),
+    () => sortByName([...new Set(students.flatMap((s) => s.groupNames))], (name) => name),
     [students],
   );
 

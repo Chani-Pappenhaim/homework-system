@@ -44,6 +44,8 @@ vi.mock('../../src/services/courses.service', () => ({
   setCourseFileHidden: vi.fn(),
   getCourseAccess: vi.fn(),
   grantCourseAccess: vi.fn(),
+  grantCourseAccessByGroup: vi.fn(),
+  grantCourseAccessByEmails: vi.fn(),
   revokeCourseAccess: vi.fn(),
 }));
 vi.mock('../../src/services/groups.service', () => ({
@@ -458,6 +460,23 @@ describe('client-feedback routes', () => {
     const revoke = await request(app).delete('/api/courses/c1/access/s1').set(...bearer(admin));
     expect(revoke.status).toBe(200);
     expect(coursesService.revokeCourseAccess).toHaveBeenCalledWith('c1', 's1');
+  });
+
+  it('course access bulk: by group or by emails, admin-only', async () => {
+    (coursesService.grantCourseAccessByGroup as any).mockResolvedValue({ granted: 3 });
+    (coursesService.grantCourseAccessByEmails as any).mockResolvedValue({ granted: 1, notFound: ['x@x.com'] });
+
+    const byGroup = await request(app).post('/api/courses/c1/access/bulk').set(...bearer(admin)).send({ groupId: 'g1' });
+    expect(byGroup.status).toBe(201);
+    expect(byGroup.body.data).toEqual({ granted: 3 });
+    expect(coursesService.grantCourseAccessByGroup).toHaveBeenCalledWith('c1', 'g1');
+
+    const byEmails = await request(app).post('/api/courses/c1/access/bulk').set(...bearer(admin)).send({ emails: ['x@x.com'] });
+    expect(byEmails.body.data).toEqual({ granted: 1, notFound: ['x@x.com'] });
+    expect(coursesService.grantCourseAccessByEmails).toHaveBeenCalledWith('c1', ['x@x.com']);
+
+    const forbidden = await request(app).post('/api/courses/c1/access/bulk').set(...bearer(student)).send({ groupId: 'g1' });
+    expect(forbidden.status).toBe(403);
   });
 
   it('POST /api/students creates a student without a group', async () => {

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import PageOutlet from '@/components/Layout/PageOutlet';
 import { preloadPage } from '@/lib/pages';
 import { BottomBars, BOTTOM_BARS_SPACE, type NavItem } from '@/components/Layout/BottomBars';
@@ -85,9 +85,9 @@ export default function TeacherLayout() {
     <div className={cn('flex min-h-screen flex-col bg-graph', BOTTOM_BARS_SPACE)} dir="rtl">
       <header className="sticky top-0 z-30 border-b border-rule bg-sheet/80 backdrop-blur-sm">
         <div className="flex h-16 items-center gap-4 px-5 md:px-6">
-          <button onClick={() => navigate('/teacher')}>
+          <Link to="/teacher">
             <Brand teacher />
-          </button>
+          </Link>
 
           <div className="mx-auto hidden w-full max-w-sm items-center gap-2 rounded-input border border-rule bg-sheet px-3 py-1.5 transition-colors focus-within:border-clay md:flex">
             <Search size={15} className="text-ink-soft" />
@@ -112,8 +112,8 @@ export default function TeacherLayout() {
           </div>
 
           <div className="mr-auto flex items-center gap-3 md:mr-0">
-            <button
-              onClick={() => navigate('/teacher/messages')}
+            <Link
+              to="/teacher/messages"
               title="הודעות"
               className="relative grid size-9 place-items-center rounded-input text-ink-soft transition-colors hover:bg-ground hover:text-ink"
             >
@@ -123,7 +123,7 @@ export default function TeacherLayout() {
                   {unreadCount}
                 </span>
               )}
-            </button>
+            </Link>
             <div className="flex items-center gap-2 border-r border-rule pr-3">
               <Avatar name={name} src={user?.avatarUrl} />
               <div className="hidden text-right leading-tight sm:block">

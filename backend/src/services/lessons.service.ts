@@ -3,7 +3,8 @@ import { AppError } from '../utils/errors';
 import { uploadBuffer, createUploadSignature, toFileDTO, destroyByUrl, isOwnUpload } from '../utils/storage';
 import { confirmUpload, discardPendingUpload } from './pending-uploads.service';
 import { releaseFileUrls, submissionFileUrls } from './file-refs.service';
-import { assertLessonAccess, assertCourseAccess } from './access.service';
+import { assertLessonAccess, getCourseReach } from './access.service';
+import { studentIdsOfGroup, resolveStudentsByEmails } from './access-grants';
 import { countPastDeadlines, upcomingDeadline } from '../utils/deadlines';
 import { AI_REFERENCE_FILES_INCLUDE, ASSIGNMENT_ORDER, assignmentForViewer, assignmentsVisibleTo } from '../utils/assignment-view';
 
@@ -19,9 +20,14 @@ function cleanGithubUrls(urls?: string[]): string[] | undefined {
 }
 
 export async function getLessons(courseId: string, userId: string, role: string) {
-  await assertCourseAccess(userId, role, courseId);
+  const reach = await getCourseReach(userId, role, courseId);
   const lessons = await prisma.lesson.findMany({
-    where: { courseId, ...(role !== 'ADMIN' && { hidden: false }) },
+    where: {
+      courseId,
+      ...(role !== 'ADMIN' && { hidden: false }),
+      // A student let into single lessons only lists those.
+      ...(reach?.kind === 'lessons' && { id: { in: [...reach.lessonIds] } }),
+    },
     include: { _count: { select: { assignments: { where: assignmentsVisibleTo(role) } } } },
     orderBy: [{ order: 'asc' }, { createdAt: 'asc' }],
   });
@@ -409,20 +415,12 @@ async function grantLessonAccessBulk(lessonId: string, studentIds: string[]) {
 
 /** Grants exceptional lesson access to every student in a group in one call, instead of one request per student. */
 export async function grantLessonAccessByGroup(lessonId: string, groupId: string) {
-  const members = await prisma.studentGroup.findMany({ where: { groupId }, select: { studentId: true } });
-  return grantLessonAccessBulk(lessonId, members.map((m) => m.studentId));
+  return grantLessonAccessBulk(lessonId, await studentIdsOfGroup(groupId));
 }
 
 /** Grants exceptional lesson access from a list of emails (e.g. pasted from a file); unknown emails are reported back, not silently dropped. */
 export async function grantLessonAccessByEmails(lessonId: string, emails: string[]) {
-  const normalized = [...new Set(emails.map((e) => e.trim().toLowerCase()).filter(Boolean))];
-  const users = await prisma.user.findMany({
-    where: { email: { in: normalized }, role: 'STUDENT' },
-    select: { id: true, email: true },
-  });
-  const foundEmails = new Set(users.map((u) => u.email));
-  const notFound = normalized.filter((e) => !foundEmails.has(e));
-  const result = await grantLessonAccessBulk(lessonId, users.map((u) => u.id));
-  return { ...result, notFound };
+  const { studentIds, notFound } = await resolveStudentsByEmails(emails);
+  return { ...(await grantLessonAccessBulk(lessonId, studentIds)), notFound };
 }
 

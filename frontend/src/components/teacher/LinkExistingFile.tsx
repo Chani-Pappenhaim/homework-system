@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link2 } from 'lucide-react';
 import { fileLinksApi, type FileHolder, type LinkableFile } from '@/api/fileLinks.api';
@@ -7,7 +7,8 @@ import { Input } from '@/components/ui/input';
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useToast } from '@/components/ui/toast';
 import { getApiErrorMessage } from '@/lib/errors';
-import { formatBytes } from '@/lib/utils';
+import { useListboxNavigation } from '@/hooks/useListboxNavigation';
+import { cn, formatBytes } from '@/lib/utils';
 
 /**
  * "A file already on the site": shows a file from another lesson or course
@@ -52,9 +53,15 @@ function LinkDialog({ target, targetId, onLinked, onClose }: {
   });
 
   const q = query.trim().toLowerCase();
-  const shown = q
-    ? files.filter((f) => [f.name, f.courseName, f.lessonTopic ?? ''].some((t) => t.toLowerCase().includes(q)))
-    : files;
+  const shown = useMemo(
+    () => (q ? files.filter((f) => [f.name, f.courseName, f.lessonTopic ?? ''].some((t) => t.toLowerCase().includes(q))) : files),
+    [files, q],
+  );
+  const nav = useListboxNavigation({
+    items: shown,
+    isOpen: true,
+    onSelect: (f) => { if (!link.isPending) link.mutate(f); },
+  });
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -65,15 +72,27 @@ function LinkDialog({ target, targetId, onLinked, onClose }: {
             הקובץ יופיע גם {target === 'lesson' ? 'בשיעור הזה' : 'בקורס הזה'}, בלי להעלות אותו שוב ובלי לתפוס עוד מקום אחסון.
             מחיקה שלו כאן לא מוחקת אותו מהמקום המקורי.
           </p>
-          <Input placeholder="חיפוש לפי שם קובץ, קורס או שיעור..." value={query} onChange={(e) => setQuery(e.target.value)} />
+          <Input
+            placeholder="חיפוש לפי שם קובץ, קורס או שיעור..."
+            aria-label="חיפוש קובץ"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            autoComplete="off"
+            autoFocus
+            {...nav.inputProps}
+          />
           {isLoading ? (
             <p className="py-6 text-center text-sm text-ink-soft">טוען…</p>
           ) : shown.length === 0 ? (
             <p className="py-6 text-center text-sm text-ink-soft">{files.length === 0 ? 'אין עוד קבצים באתר' : 'לא נמצאו קבצים'}</p>
           ) : (
-            <ul className="max-h-80 divide-y divide-rule/30 overflow-y-auto rounded-input border border-rule">
-              {shown.map((f) => (
-                <li key={`${f.source}-${f.id}`} className="flex items-center justify-between gap-3 px-3 py-2">
+            <ul {...nav.listboxProps} className="max-h-80 divide-y divide-rule/30 overflow-y-auto rounded-input border border-rule">
+              {shown.map((f, i) => (
+                <li
+                  key={`${f.source}-${f.id}`}
+                  {...nav.getOptionProps(i)}
+                  className={cn('flex items-center justify-between gap-3 px-3 py-2', nav.activeIndex === i && 'bg-ground')}
+                >
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium text-ink" dir="auto">{f.name}</p>
                     <p className="truncate text-xs text-ink-soft">

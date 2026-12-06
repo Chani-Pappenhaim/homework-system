@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { BookOpen, Plus, Lock, EyeOff } from 'lucide-react';
 import { coursesApi } from '@/api/courses.api';
 import { Card, CardContent } from '@/components/ui/card';
@@ -14,6 +14,7 @@ import { unwrap } from '@/lib/api-utils';
 import type { CourseDTO } from '@/types';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { useQueryParam } from '@/hooks/useQueryParam';
+import { sortCourses } from '@/lib/sort';
 
 // Each card gets its own accent so the grid reads like colourful tabbed sheets.
 const ACCENTS = ['clay', 'indigo', 'sage', 'butter', 'coral'] as const;
@@ -27,7 +28,6 @@ const ICON_TINT: Record<(typeof ACCENTS)[number], string> = {
 
 export default function CoursesPage() {
   usePageTitle('קורסים');
-  const navigate = useNavigate();
   const qc = useQueryClient();
   const [visibleOnlyParam, setVisibleOnlyParam] = useQueryParam('visibleOnly');
   const visibleOnly = visibleOnlyParam === '1';
@@ -43,7 +43,7 @@ export default function CoursesPage() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['courses'] }),
   });
 
-  const allCourses: CourseDTO[] = unwrap(data)?.courses ?? [];
+  const allCourses: CourseDTO[] = sortCourses(unwrap(data)?.courses ?? []);
   const courses = visibleOnly ? allCourses.filter((c) => !c.hidden) : allCourses;
 
   if (isLoading)
@@ -72,8 +72,11 @@ export default function CoursesPage() {
               />
               רק קורסים שאינם מוסתרים
             </label>
-            <Button variant="clay" onClick={() => navigate('/teacher/courses/new')}>
-              <Plus size={15} /> קורס חדש
+            <Button variant="clay" asChild>
+              <Link to="/teacher/courses/new">
+                <Plus size={15} /> קורס חדש
+            
+              </Link>
             </Button>
           </>
         }
@@ -118,11 +121,12 @@ export default function CoursesPage() {
                     <Button
                       size="sm"
                       variant="outline"
-                      onClick={() => navigate(`/teacher/courses/${c.id}`)}
                       onMouseEnter={() => qc.prefetchQuery({ queryKey: ['course', c.id], queryFn: () => coursesApi.get(c.id) })}
-                      onFocus={() => qc.prefetchQuery({ queryKey: ['course', c.id], queryFn: () => coursesApi.get(c.id) })}
-                    >
-                      פתח קורס ←
+                      onFocus={() => qc.prefetchQuery({ queryKey: ['course', c.id], queryFn: () => coursesApi.get(c.id) })} asChild>
+                      <Link to={`/teacher/courses/${c.id}`}>
+                        פתח קורס ←
+                    
+                      </Link>
                     </Button>
                   </div>
                 </div>

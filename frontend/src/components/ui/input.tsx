@@ -14,6 +14,8 @@ interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
 
 const Input = React.forwardRef<HTMLInputElement, InputProps>(
   ({ label, error, className, wrapperClassName, id, endAdornment, ...props }, ref) => {
+    // An address is left-to-right data; in a right-to-left page it must not be reordered by the page direction.
+    const dir = props.dir ?? (props.type === 'email' ? 'ltr' : undefined);
     const generatedId = React.useId();
     const inputId = id ?? generatedId;
     const errorId = `${inputId}-error`;
@@ -37,6 +39,7 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
               className
             )}
             {...props}
+            dir={dir}
           />
           {endAdornment && (
             <div className="absolute left-2.5 top-1/2 -translate-y-1/2">{endAdornment}</div>

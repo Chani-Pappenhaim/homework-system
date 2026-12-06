@@ -2,7 +2,7 @@ import type { CoursePageProps } from '@/components/lesson/LessonRoute';
 import { toExternalUrl, cn, groupDisplayName } from '@/lib/utils';
 import { useState, useEffect } from 'react';
 import { useSyncedForm } from '@/hooks/useSyncedForm';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Plus, Trash2, GripVertical, EyeOff, Copy, Settings, Link2 } from 'lucide-react';
 import { coursesApi } from '@/api/courses.api';
@@ -29,6 +29,7 @@ import { getApiErrorMessage } from '@/lib/errors';
 import { clearedDeadlinesNote } from '@/components/lesson/LessonCopyModal';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { useTabParam } from '@/hooks/useTabParam';
+import { sortGroups } from '@/lib/sort';
 
 const COURSE_TABS = ['details', 'links'] as const;
 
@@ -65,7 +66,7 @@ export default function CourseFormPage(props: Partial<CoursePageProps>) {
 
   const course = courseData?.data.data.course;
   usePageTitle(isEdit ? 'עריכת קורס' : 'קורס חדש', course?.name);
-  const groups = groupsData?.data.data.groups ?? [];
+  const groups = sortGroups(groupsData?.data.data.groups ?? []);
 
   useSyncedForm(
     course,
@@ -268,12 +269,12 @@ export default function CourseFormPage(props: Partial<CoursePageProps>) {
                 >
                   <GripVertical size={14} className="text-ink/50 cursor-grab flex-shrink-0" />
                   <span className="text-xs text-ink/50 w-5 flex-shrink-0">{i + 1}</span>
-                  <span
-                    className="flex-1 text-sm cursor-pointer hover:text-clay transition"
-                    onClick={() => navigate(`/teacher/lessons/${l.id}`)}
+                  <Link
+                    to={`/teacher/lessons/${l.id}`}
+                    className="flex-1 text-sm hover:text-clay transition"
                   >
                     {l.topic}
-                  </span>
+                  </Link>
                   {l.hidden && <EyeOff size={13} className="text-ink/50" />}
                   <Button size="sm" variant="outline" onClick={() => toggleHiddenMutation.mutate(l)}>
                     {l.hidden ? 'הצג' : 'הסתר'}

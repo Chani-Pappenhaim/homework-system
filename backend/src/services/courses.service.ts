@@ -3,7 +3,8 @@ import { AppError } from '../utils/errors';
 import { uploadBuffer, createUploadSignature, toFileDTO, destroyByUrl, isOwnUpload } from '../utils/storage';
 import { confirmUpload, discardPendingUpload } from './pending-uploads.service';
 import { releaseFileUrls, submissionFileUrls } from './file-refs.service';
-import { assertCourseAccess } from './access.service';
+import { getCourseReach } from './access.service';
+import { studentIdsOfGroup, resolveStudentsByEmails } from './access-grants';
 import { groupDisplayName, groupNameSelect } from '../utils/group-name';
 import { countPastDeadlines, upcomingDeadline } from '../utils/deadlines';
 import { ASSIGNMENT_ORDER } from '../utils/assignment-view';
@@ -23,16 +24,28 @@ export async function getCoursesForUser(userId: string, role: string) {
   });
   const groupIds = student?.studentGroups.map((sg) => sg.groupId) ?? [];
 
-  const courses = await prisma.course.findMany({
+  // A student let into single lessons only still sees the course, with just those lessons.
+  const grantedLesson = { hidden: false, lessonAccess: { some: { studentId: userId } } };
+  const found = await prisma.course.findMany({
     where: {
       hidden: false,
-      OR: [{ groupId: { in: groupIds } }, { access: { some: { studentId: userId } } }],
+      OR: [
+        { groupId: { in: groupIds } },
+        { access: { some: { studentId: userId } } },
+        { lessons: { some: grantedLesson } },
+      ],
     },
     include: {
       group: { select: groupNameSelect },
       _count: { select: { lessons: { where: { hidden: false } } } },
+      access: { where: { studentId: userId }, select: { studentId: true } },
+      lessons: { where: grantedLesson, select: { id: true } },
     },
     orderBy: { createdAt: 'desc' },
+  });
+  const courses = found.map((c) => {
+    const wholeCourse = groupIds.includes(c.groupId) || (c.access ?? []).length > 0;
+    return wholeCourse ? c : { ...c, _count: { lessons: (c.lessons ?? []).length } };
   });
 
   // Count this student's completed lessons per course, for the progress meter
@@ -70,7 +83,8 @@ export async function getCourseById(id: string, userId: string, role: string) {
   });
   if (!course) return null;
 
-  await assertCourseAccess(userId, role, id);
+  const reach = await getCourseReach(userId, role, id);
+  const limited = reach?.kind === 'lessons';
 
   const visibleLessons = course.lessons.filter((l) => role === 'ADMIN' || !l.hidden);
 
@@ -107,6 +121,8 @@ export async function getCourseById(id: string, userId: string, role: string) {
     id: l.id, topic: l.topic, lessonDate: l.lessonDate,
     hidden: l.hidden, order: l.order,
     completed: completedIds.has(l.id),
+    // Lessons outside a single-lesson grant are listed but cannot be opened.
+    ...(limited && !reach.lessonIds.has(l.id) ? { locked: true } : {}),
     ...(role === 'ADMIN' ? { completedCount: completedCountByLesson[l.id] ?? 0, groupStudentCount } : {}),
   }));
 
@@ -115,8 +131,9 @@ export async function getCourseById(id: string, userId: string, role: string) {
     description: course.description, imageUrl: course.imageUrl,
     hidden: course.hidden, groupId: course.groupId,
     groupName: groupDisplayName(course.group),
-    links: course.links,
-    files: course.files.map((f) => toFileDTO(f, 'course', userId)),
+    // Course-level material belongs to students let into the whole course.
+    links: limited ? [] : course.links,
+    files: limited ? [] : course.files.map((f) => toFileDTO(f, 'course', userId)),
     lessons,
   };
 }
@@ -255,6 +272,27 @@ export async function grantCourseAccess(courseId: string, studentId: string) {
   });
   if (exists) throw new AppError('Access already exists', 'לתלמידה כבר יש גישה לקורס זה', 409);
   await prisma.courseAccess.create({ data: { studentId, courseId } });
+}
+
+async function grantCourseAccessBulk(courseId: string, studentIds: string[]) {
+  const unique = [...new Set(studentIds)];
+  if (unique.length === 0) return { granted: 0 };
+  const result = await prisma.courseAccess.createMany({
+    data: unique.map((studentId) => ({ studentId, courseId })),
+    skipDuplicates: true,
+  });
+  return { granted: result.count };
+}
+
+/** Lets every student of a group into the whole course in one call. */
+export async function grantCourseAccessByGroup(courseId: string, groupId: string) {
+  return grantCourseAccessBulk(courseId, await studentIdsOfGroup(groupId));
+}
+
+/** Lets students into the whole course from a list of emails; unknown emails are reported back, not silently dropped. */
+export async function grantCourseAccessByEmails(courseId: string, emails: string[]) {
+  const { studentIds, notFound } = await resolveStudentsByEmails(emails);
+  return { ...(await grantCourseAccessBulk(courseId, studentIds)), notFound };
 }
 
 export async function revokeCourseAccess(courseId: string, studentId: string) {

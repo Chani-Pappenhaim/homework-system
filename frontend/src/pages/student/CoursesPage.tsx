@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { SearchField } from '@/components/ui/search-field';
 import { useQueryParam } from '@/hooks/useQueryParam';
 import { coursesApi } from '@/api/courses.api';
@@ -7,6 +7,7 @@ import { Tape } from '@/components/decor';
 import { PageHeader } from '@/components/ui/page-header';
 import { cn } from '@/lib/utils';
 import { usePageTitle } from '@/hooks/usePageTitle';
+import { sortCourses } from '@/lib/sort';
 
 // Slight rotation per card gives the row a hand-tacked, sheet-on-a-board look.
 const CARD_ACCENTS = ['clay', 'indigo', 'sage', 'butter', 'coral'] as const;
@@ -25,13 +26,12 @@ const ACCENT_CLASSES: Record<(typeof CARD_ACCENTS)[number], { bar: string; text:
 
 export default function StudentCoursesPage() {
   usePageTitle('הקורסים שלי');
-  const navigate = useNavigate();
   const qc = useQueryClient();
   function prefetchCourse(courseId: string) {
     qc.prefetchQuery({ queryKey: ['course', courseId], queryFn: () => coursesApi.get(courseId) });
   }
   const { data: coursesData, isLoading } = useQuery({ queryKey: ['courses'], queryFn: () => coursesApi.list() });
-  const courses = coursesData?.data.data.courses ?? [];
+  const courses = sortCourses(coursesData?.data.data.courses ?? []);
   const [search, setSearch] = useQueryParam('q');
   const q = search.trim().toLowerCase();
   const filteredCourses = q ? courses.filter((c) => c.name?.toLowerCase().includes(q)) : courses;
@@ -63,9 +63,8 @@ export default function StudentCoursesPage() {
             const accent = CARD_ACCENTS[i % CARD_ACCENTS.length];
             const tape = TAPES[i % TAPES.length];
             return (
-              <button
-                key={c.id}
-                onClick={() => navigate(`/student/courses/${c.id}`)}
+              <Link
+                key={c.id} to={`/student/courses/${c.id}`}
                 onMouseEnter={() => prefetchCourse(c.id)}
                 onFocus={() => prefetchCourse(c.id)}
                 className="sheet lift relative overflow-hidden p-0 text-right"
@@ -100,7 +99,7 @@ export default function StudentCoursesPage() {
                     </div>
                   </div>
                 </div>
-              </button>
+              </Link>
             );
           })}
         </div>

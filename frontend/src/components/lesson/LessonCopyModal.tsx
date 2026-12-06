@@ -8,6 +8,7 @@ import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '@/
 import { useToast } from '@/components/ui/toast';
 import { getApiErrorMessage } from '@/lib/errors';
 import type { LessonDetailDTO } from '@/types';
+import { sortCourses } from '@/lib/sort';
 
 /** Told after a copy, so the teacher knows which assignments need a new deadline. */
 export function clearedDeadlinesNote(count?: number): string {
@@ -39,7 +40,7 @@ export function LessonCopyModal({ lesson, open, onClose }: {
     queryFn: () => coursesApi.list(),
     enabled: open,
   });
-  const courses = data?.data.data.courses ?? [];
+  const courses = sortCourses(data?.data.data.courses ?? []);
 
   const copyMutation = useMutation({
     mutationFn: () => lessonsApi.copy(lesson.id, targetCourseId === lesson.courseId ? undefined : targetCourseId),
