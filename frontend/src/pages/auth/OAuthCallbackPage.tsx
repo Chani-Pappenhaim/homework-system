@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { RETURN_PARAM, pathAfterLogin, safeReturnPath } from '@/lib/returnTo';
 import { authApi } from '@/api/auth.api';
 import useAuthStore from '@/store/authStore';
 import { usePageTitle } from '@/hooks/usePageTitle';
@@ -9,19 +10,23 @@ export default function OAuthCallbackPage() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const setAuth = useAuthStore((s) => s.setAuth);
+  const setAccessToken = useAuthStore((s) => s.setAccessToken);
 
   useEffect(() => {
     const token = params.get('token');
     if (!token) { navigate('/login'); return; }
 
+    // The token must be in the store first: the API client reads it from there, and without it
+    // the call goes out unauthenticated and depends on the refresh cookie, which some browsers
+    // do not send for a cross-site request.
+    setAccessToken(token);
     authApi.me()
       .then((res) => {
-        setAuth(res.data.data.user, token);
         const user = res.data.data.user;
-        if (user.mustChangePassword) navigate('/change-password');
-        else navigate(user.role === 'ADMIN' ? '/teacher' : '/student');
+        setAuth(user, token);
+        navigate(pathAfterLogin(user, safeReturnPath(params.get(RETURN_PARAM))));
       })
-      .catch(() => navigate('/login'));
+      .catch(() => navigate('/login?error=oauth_failed'));
   }, []);
 
   return (

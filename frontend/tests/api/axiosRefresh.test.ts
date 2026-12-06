@@ -163,10 +163,14 @@ describe('a refresh that comes back for another user', () => {
 
 describe('a session that cannot be refreshed', () => {
   const realLocation = window.location;
-  let location: { pathname: string; href: string };
+  let location: { pathname: string; search: string; hash: string; href: string; assign: (url: string) => void };
 
-  function at(pathname: string) {
-    location = { pathname, href: `http://localhost${pathname}` };
+  function at(pathname: string, search = '') {
+    location = {
+      pathname, search, hash: '', href: `http://localhost${pathname}${search}`,
+      assign: (url: string) => { location.href = url; },
+    };
+    sessionStorage.clear();
     Object.defineProperty(window, 'location', { configurable: true, value: location });
   }
 
@@ -210,7 +214,35 @@ describe('a session that cannot be refreshed', () => {
     respond = () => ({ status: 401, data: { success: false, error: 'expired' } });
 
     await expect(api.get('/groups')).rejects.toBeTruthy();
-    expect(location.href).toBe('/login');
+    expect(location.href).toBe('/login?next=%2Fteacher%2Fgroups');
+    expect(useAuthStore.getState().accessToken).toBeNull();
+  });
+
+  it('remembers the page, with its query, so signing in brings her back to it', async () => {
+    at('/student/quiz/abc', '?attempt=2');
+    useAuthStore.getState().setAccessToken('expired');
+    vi.spyOn(axios, 'post').mockRejectedValue(new Error('no session'));
+    respond = () => ({ status: 401, data: { success: false, error: 'expired' } });
+
+    await expect(api.get('/quizzes/abc')).rejects.toBeTruthy();
+    expect(location.href).toBe('/login?next=%2Fstudent%2Fquiz%2Fabc%3Fattempt%3D2');
+  });
+
+  it('stops reloading to the login page when that keeps happening, leaving it to the in-app guards', async () => {
+    at('/student/quiz/abc');
+    vi.spyOn(axios, 'post').mockRejectedValue(new Error('no session'));
+    respond = () => ({ status: 401, data: { success: false, error: 'expired' } });
+
+    for (let i = 0; i < 3; i++) {
+      location.href = 'http://localhost/student/quiz/abc';
+      useAuthStore.getState().setAccessToken('expired');
+      await expect(api.get('/quizzes/abc')).rejects.toBeTruthy();
+      expect(location.href).toContain('/login');
+    }
+    location.href = 'http://localhost/student/quiz/abc';
+    useAuthStore.getState().setAccessToken('expired');
+    await expect(api.get('/quizzes/abc')).rejects.toBeTruthy();
+    expect(location.href).toBe('http://localhost/student/quiz/abc');
     expect(useAuthStore.getState().accessToken).toBeNull();
   });
 });

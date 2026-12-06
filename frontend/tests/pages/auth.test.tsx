@@ -3,6 +3,7 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ChangePasswordPage from '@/pages/auth/ChangePasswordPage';
 import OAuthCallbackPage from '@/pages/auth/OAuthCallbackPage';
+import useAuthStore from '@/store/authStore';
 import { renderWithProviders, setAuthUser } from '../utils/render';
 
 const navigate = vi.fn();
@@ -95,6 +96,30 @@ describe('OAuthCallbackPage', () => {
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('/student'));
   });
 
+  it('stores the token before asking who she is, so the request is not sent unauthenticated', async () => {
+    useAuthStore.setState({ accessToken: null });
+    let tokenWhenAsked: string | null = null;
+    me.mockImplementation(async () => {
+      tokenWhenAsked = useAuthStore.getState().accessToken;
+      return { data: { data: { user: { id: 'u', name: 'N', email: 'e', role: 'STUDENT', mustChangePassword: false } } } };
+    });
+    renderWithProviders(<OAuthCallbackPage />, { initialEntries: ['/auth/callback?token=abc'] });
+    await waitFor(() => expect(navigate).toHaveBeenCalled());
+    expect(tokenWhenAsked).toBe('abc');
+  });
+
+  it('continues to the page she asked for before signing in', async () => {
+    me.mockResolvedValue({ data: { data: { user: { id: 'u', name: 'N', email: 'e', role: 'STUDENT', mustChangePassword: false } } } });
+    renderWithProviders(<OAuthCallbackPage />, { initialEntries: ['/auth/callback?token=abc&next=%2Fstudent%2Fquiz%2Fq1'] });
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/student/quiz/q1'));
+  });
+
+  it('ignores a return address that leaves the site', async () => {
+    me.mockResolvedValue({ data: { data: { user: { id: 'u', name: 'N', email: 'e', role: 'STUDENT', mustChangePassword: false } } } });
+    renderWithProviders(<OAuthCallbackPage />, { initialEntries: ['/auth/callback?token=abc&next=%2F%2Fevil.com'] });
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/student'));
+  });
+
   it('navigates to /teacher for an admin token', async () => {
     me.mockResolvedValue({ data: { data: { user: { id: 'u', name: 'N', email: 'e', role: 'ADMIN', mustChangePassword: false } } } });
     renderWithProviders(<OAuthCallbackPage />, { initialEntries: ['/auth/callback?token=abc'] });
@@ -110,6 +135,6 @@ describe('OAuthCallbackPage', () => {
   it('redirects to /login when the me() call fails', async () => {
     me.mockRejectedValue(new Error('bad token'));
     renderWithProviders(<OAuthCallbackPage />, { initialEntries: ['/auth/callback?token=abc'] });
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/login'));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/login?error=oauth_failed'));
   });
 });

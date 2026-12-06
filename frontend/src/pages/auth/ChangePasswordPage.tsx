@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { authApi } from '@/api/auth.api';
 import useAuthStore from '@/store/authStore';
 import { Button } from '@/components/ui/button';
@@ -7,10 +7,12 @@ import { PasswordInput } from '@/components/ui/password-input';
 import { BrandMark, Tape } from '@/components/decor';
 import { getApiErrorMessage } from '@/lib/errors';
 import { usePageTitle } from '@/hooks/usePageTitle';
+import { RETURN_PARAM, safeReturnPath } from '@/lib/returnTo';
 
 export default function ChangePasswordPage() {
   usePageTitle('החלפת סיסמה');
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { user, setAuth, accessToken } = useAuthStore();
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
@@ -32,7 +34,7 @@ export default function ChangePasswordPage() {
       if (user && newToken) {
         setAuth({ ...user, mustChangePassword: false }, newToken);
       }
-      navigate(user?.role === 'ADMIN' ? '/teacher' : '/student');
+      navigate(safeReturnPath(searchParams.get(RETURN_PARAM)) ?? (user?.role === 'ADMIN' ? '/teacher' : '/student'));
     } catch (err: any) {
       setError(getApiErrorMessage(err, 'שגיאה בשינוי סיסמא'));
     } finally {

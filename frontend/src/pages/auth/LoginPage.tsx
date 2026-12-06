@@ -11,6 +11,8 @@ import { Brand, DevSignature, Tape } from '@/components/decor';
 import { getApiErrorMessage } from '@/lib/errors';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { wakeBackend } from '@/lib/wakeBackend';
+import { oauthErrorMessage } from '@/lib/oauthErrors';
+import { RETURN_PARAM, pathAfterLogin, safeReturnPath } from '@/lib/returnTo';
 
 export default function LoginPage() {
   usePageTitle('התחברות');
@@ -25,16 +27,13 @@ export default function LoginPage() {
   const [slow, setSlow] = useState(false);
   const [waking, setWaking] = useState<'github' | 'google' | null>(null);
 
-  // The backend redirects here with ?error=oauth_unregistered when someone signs
-  // in with Google/GitHub whose email the teacher has not added.
+  // The page she was heading to when she was sent here to sign in.
+  const next = safeReturnPath(searchParams.get(RETURN_PARAM));
+
+  // The backend redirects here with ?error=<code> when a Google/GitHub sign-in fails.
   useEffect(() => {
-    if (searchParams.get('error') === 'oauth_unregistered') {
-      setError(
-        'החשבון הזה אינו רשום במערכת. פני למורה כדי שתוסיף אותך. ' +
-        'לניסיון עם חשבון Google אחר - לחצי שוב, ייפתח מסך בחירת חשבון. ' +
-        'לניסיון עם חשבון GitHub אחר, ייתכן שתצטרכי להתנתק מהחשבון הזה גם באתר GitHub עצמו.'
-      );
-    }
+    const message = oauthErrorMessage(searchParams.get('error'));
+    if (message) setError(message);
   }, [searchParams]);
 
   // Start a cold-starting backend right away, while the user is still typing.
@@ -44,9 +43,8 @@ export default function LoginPage() {
   // /login visit) should go straight in rather than ask for a password again.
   useEffect(() => {
     if (!user) return;
-    if (user.mustChangePassword) navigate('/change-password', { replace: true });
-    else navigate(user.role === 'ADMIN' ? '/teacher' : '/student', { replace: true });
-  }, [user, navigate]);
+    navigate(pathAfterLogin(user, next), { replace: true });
+  }, [user, next, navigate]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -60,11 +58,7 @@ export default function LoginPage() {
       const res = await authApi.login(email.trim(), password);
       const { user, accessToken } = res.data.data;
       setAuth(user, accessToken);
-      if (user.mustChangePassword) {
-        navigate('/change-password');
-      } else {
-        navigate(user.role === 'ADMIN' ? '/teacher' : '/student');
-      }
+      navigate(pathAfterLogin(user, next));
     } catch (err: any) {
       setError(getApiErrorMessage(err, 'שגיאה בכניסה למערכת. אנא בדקו את הפרטים ונסו שוב.'));
     } finally {
@@ -83,7 +77,8 @@ export default function LoginPage() {
     await wakeBackend();
     // Full-page navigation straight to the backend (not the SPA host) so the OAuth
     // redirect chain and the refresh cookie all live on the backend's origin.
-    window.location.href = `${API_URL}/auth/${provider}`;
+    const returnParam = next ? `?${RETURN_PARAM}=${encodeURIComponent(next)}` : '';
+    window.location.href = `${API_URL}/auth/${provider}${returnParam}`;
   }
 
   return (

@@ -38,6 +38,22 @@ describe('AuthGuard', () => {
     expect(screen.queryByText('Secret')).not.toBeInTheDocument();
   });
 
+  it('sends a signed-out visitor to the login page carrying the page she asked for', () => {
+    function LoginAt() {
+      const l = useLocation();
+      return <div>{`login:${l.pathname}${l.search}`}</div>;
+    }
+    render(
+      <MemoryRouter initialEntries={['/student/quiz/q1?x=1']}>
+        <Routes>
+          <Route path="/student/quiz/:id" element={<AuthGuard><div>Secret</div></AuthGuard>} />
+          <Route path="/login" element={<LoginAt />} />
+        </Routes>
+      </MemoryRouter>
+    );
+    expect(screen.getByText('login:/login?next=%2Fstudent%2Fquiz%2Fq1%3Fx%3D1')).toBeInTheDocument();
+  });
+
   it('renders children when a user is present', () => {
     setAuthUser({ role: 'STUDENT' });
     renderGuard(<AuthGuard><div>Secret</div></AuthGuard>);

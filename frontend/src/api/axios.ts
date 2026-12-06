@@ -4,6 +4,7 @@ import useServerStatus from '@/store/serverStatus';
 import { API_URL } from '@/lib/config';
 import { readJwtTimes, readJwtUserId } from '@/lib/jwt';
 import { isPublicPath } from '@/lib/publicPaths';
+import { redirectToLogin } from '@/lib/loginRedirect';
 import { followSessionChange } from '@/lib/sessionSync';
 
 const api = axios.create({
@@ -164,7 +165,7 @@ api.interceptors.response.use(
         useAuthStore.getState().clearAuth();
         settle(original);
         if (!isPublicPath(window.location.pathname)) {
-          window.location.href = '/login';
+          redirectToLogin();
         }
         return Promise.reject(error);
       }

@@ -122,6 +122,68 @@ describe('LoginPage', () => {
     await waitFor(() => expect(screen.queryByText(/השרת מתעורר/)).not.toBeInTheDocument());
   }, 15_000);
 
+  it('returns to the page she asked for after signing in', async () => {
+    loginMock.mockResolvedValue({
+      data: { data: { user: { role: 'STUDENT', mustChangePassword: false }, accessToken: 'tok' } },
+    });
+    renderWithProviders(<LoginPage />, { initialEntries: ['/login?next=%2Fstudent%2Fquiz%2Fq1'] });
+    await userEvent.type(screen.getByPlaceholderText('you@example.com'), 'a@b.com');
+    await userEvent.type(screen.getByPlaceholderText('••••••••'), 'secret');
+    await userEvent.click(screen.getByRole('button', { name: 'כניסה למערכת' }));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/student/quiz/q1'));
+  });
+
+  it('ignores a return address that leaves the site', async () => {
+    loginMock.mockResolvedValue({
+      data: { data: { user: { role: 'STUDENT', mustChangePassword: false }, accessToken: 'tok' } },
+    });
+    renderWithProviders(<LoginPage />, { initialEntries: ['/login?next=https%3A%2F%2Fevil.com'] });
+    await userEvent.type(screen.getByPlaceholderText('you@example.com'), 'a@b.com');
+    await userEvent.type(screen.getByPlaceholderText('••••••••'), 'secret');
+    await userEvent.click(screen.getByRole('button', { name: 'כניסה למערכת' }));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/student'));
+  });
+
+  it('keeps the wanted page for after the temporary password is replaced', async () => {
+    loginMock.mockResolvedValue({
+      data: { data: { user: { role: 'STUDENT', mustChangePassword: true }, accessToken: 'tok' } },
+    });
+    renderWithProviders(<LoginPage />, { initialEntries: ['/login?next=%2Fstudent%2Fquiz%2Fq1'] });
+    await userEvent.type(screen.getByPlaceholderText('you@example.com'), 'a@b.com');
+    await userEvent.type(screen.getByPlaceholderText('••••••••'), 'secret');
+    await userEvent.click(screen.getByRole('button', { name: 'כניסה למערכת' }));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/change-password?next=%2Fstudent%2Fquiz%2Fq1'));
+  });
+
+  it('forwards a session restored on the login page to the page she asked for', async () => {
+    setAuthUser({ role: 'STUDENT' });
+    renderWithProviders(<LoginPage />, { initialEntries: ['/login?next=%2Fstudent%2Fquiz%2Fq1'] });
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/student/quiz/q1', { replace: true }));
+  });
+
+  it('hands the wanted page to the Google flow', async () => {
+    const real = window.location;
+    const loc = { href: '' };
+    Object.defineProperty(window, 'location', { configurable: true, value: loc });
+    try {
+      renderWithProviders(<LoginPage />, { initialEntries: ['/login?next=%2Fstudent%2Fquiz%2Fq1'] });
+      await userEvent.click(screen.getByRole('button', { name: /Google/ }));
+      await waitFor(() => expect(loc.href).toBe('/api/auth/google?next=%2Fstudent%2Fquiz%2Fq1'));
+    } finally {
+      Object.defineProperty(window, 'location', { configurable: true, value: real });
+    }
+  });
+
+  it.each([
+    ['oauth_email_unverified', /לא מאומתת/],
+    ['oauth_no_email', /לא התקבלה כתובת מייל/],
+    ['oauth_cancelled', /ההתחברות בוטלה/],
+    ['oauth_failed', /בגלל תקלה/],
+  ])('explains the %s failure of a Google sign-in', async (code, message) => {
+    renderWithProviders(<LoginPage />, { initialEntries: [`/login?error=${code}`] });
+    expect(await screen.findByText(message)).toBeInTheDocument();
+  });
+
   it('offers to email the teacher when the account is not registered', async () => {
     renderWithProviders(<LoginPage />, { initialEntries: ['/login?error=oauth_unregistered'] });
     const link = await screen.findByRole('link', { name: 'שליחת מייל למורה' });
