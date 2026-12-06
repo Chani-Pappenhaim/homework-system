@@ -121,17 +121,17 @@ describe('StudentsPage', () => {
 const fullProfile = {
   student: {
     id: 's1', name: 'רחל', email: 'rachel@x.com', githubUsername: 'rachel', createdAt: '2026-01-01T00:00:00Z',
-    emailVerified: true, groupNames: ['קבוצה א'], extraCourses: [], extraLessons: [],
+    emailVerified: true, groupNames: ['קבוצה א'], groups: [{ id: 'g1', name: 'קבוצה א' }], courses: [{ id: 'c1', name: 'JS' }], extraCourses: [], extraLessons: [],
   },
   work: [
     {
-      assignmentId: 'a1', title: 'תרגיל 1', lessonId: 'l1', lessonTopic: 'מבוא', courseName: 'JS', deadline: '2026-02-01T00:00:00Z', overdue: false,
+      assignmentId: 'a1', title: 'תרגיל 1', lessonId: 'l1', lessonTopic: 'מבוא', courseId: 'c1', courseName: 'JS', deadline: '2026-02-01T00:00:00Z', overdue: false,
       submission: {
         id: 'sub1', submittedAt: '2026-01-30T10:00:00Z', isLate: false, githubUrl: null, fileName: null, aiStatus: 'none',
         submissionScore: 100, contentScore: 77, contentApproved: false,
       },
     },
-    { assignmentId: 'a2', title: 'תרגיל 2', lessonId: 'l2', lessonTopic: 'לולאות', courseName: 'JS', deadline: '2026-02-08T00:00:00Z', overdue: true, submission: null },
+    { assignmentId: 'a2', title: 'תרגיל 2', lessonId: 'l2', lessonTopic: 'לולאות', courseId: 'c1', courseName: 'JS', deadline: '2026-02-08T00:00:00Z', overdue: true, submission: null },
   ],
   attendance: [{
     courseId: 'c1', courseName: 'JS',
@@ -141,7 +141,7 @@ const fullProfile = {
       { id: 'x1', date: '2026-02-01T00:00:00Z', title: 'מפגש 1', status: 'PRESENT', note: null },
     ],
   }],
-  quizzes: [{ quizId: 'q1', lessonTopic: 'מבוא', courseName: 'JS', officialScore: 64, bestScore: 92, attempts: 3, takenAt: '2026-02-02T00:00:00Z' }],
+  quizzes: [{ quizId: 'q1', lessonId: 'l1', courseId: 'c1', lessonTopic: 'מבוא', courseName: 'JS', officialScore: 64, bestScore: 92, attempts: 3, takenAt: '2026-02-02T00:00:00Z' }],
   messages: [{ id: 'm1', assignmentTitle: 'תרגיל 2', lastAt: '2026-02-09T00:00:00Z', lastFromTeacher: false, preview: 'אפשר הארכה?', unread: 1, entries: 1 }],
 };
 
