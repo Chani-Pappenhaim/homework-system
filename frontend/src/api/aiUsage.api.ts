@@ -42,6 +42,23 @@ export interface GeminiQuotaStatus {
   freeExhaustedUntil: string | null;
 }
 
+/** The teacher's editable AI settings, beside what the server uses when she sets none. */
+export interface AiSettingsStatus {
+  /** The model id she chose; null = the server's default. */
+  model: string | null;
+  defaultModel: string;
+  generalInstructions: string | null;
+  maxGeneralInstructions: number;
+}
+
+export interface AiSettingsUpdate {
+  paidFallback?: AiPaidFallback;
+  /** An empty text goes back to the default model. */
+  model?: string;
+  /** An empty text clears the instructions. */
+  generalInstructions?: string;
+}
+
 export interface AiUsageSummary {
   totalReviews: number;
   totalQuizzes: number;
@@ -52,6 +69,7 @@ export interface AiUsageSummary {
   free: AiTierUsage;
   paid: AiTierUsage;
   quota: GeminiQuotaStatus;
+  settings?: AiSettingsStatus;
   byMonth: AiUsageMonth[];
 }
 
@@ -76,6 +94,8 @@ export const aiUsageApi = {
     api.get<{ success: true; data: StorageUsage }>('/ai-usage/storage'),
   availability: () =>
     api.get<{ success: true; data: AiAvailability }>('/ai-usage/availability'),
-  updateSettings: (settings: { paidFallback: AiPaidFallback }) =>
-    api.put<{ success: true; data: { paidFallback: AiPaidFallback } }>('/ai-usage/settings', settings),
+  updateSettings: (settings: AiSettingsUpdate) =>
+    api.put<{ success: true; data: { paidFallback: AiPaidFallback; model: string | null; generalInstructions: string | null } }>(
+      '/ai-usage/settings', settings,
+    ),
 };
