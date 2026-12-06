@@ -51,8 +51,8 @@ export async function submit(req: Request, res: Response) {
     const payload = buildSubmissionPayload(req);
     if (!payload) { res.status(400).json({ success: false, error: 'יש לצרף קובץ או קישור לריפו' }); return; }
 
-    const submission = await submissionsService.submitAssignment(req.params.id as string, req.user!.userId, payload);
-    res.json({ success: true, data: { submission } });
+    const { submission, warnings } = await submissionsService.submitAssignment(req.params.id as string, req.user!.userId, payload);
+    res.json({ success: true, data: { submission, warnings } });
   } catch (err: any) {
     sendError(res, err);
   }
@@ -244,6 +244,19 @@ export async function setChangesAllowed(req: Request, res: Response) {
     }
     await submissionsService.setSubmissionChangesAllowed(req.params.id as string, req.body.allowed);
     res.json({ success: true, data: null });
+  } catch (err: any) {
+    sendError(res, err);
+  }
+}
+
+export async function setLate(req: Request, res: Response) {
+  try {
+    if (typeof req.body?.late !== 'boolean') {
+      res.status(400).json({ success: false, error: 'יש לציין late: true או false' });
+      return;
+    }
+    const result = await submissionsService.setSubmissionLate(req.params.id as string, req.body.late, req.user!.userId);
+    res.json({ success: true, data: result });
   } catch (err: any) {
     sendError(res, err);
   }

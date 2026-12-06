@@ -4,7 +4,7 @@ import { assertLessonAccess } from './access.service';
 import { cellText } from '../utils/excel';
 import { submissionFileLink } from '../utils/storage';
 import { releaseFileUrls, submissionFileUrls } from './file-refs.service';
-import { computeSubmissionScore, daysLate } from '../utils/grading';
+import { automaticScore, type SubmissionRule } from '../utils/grading';
 import { getLatePolicy } from './settings.service';
 import { AI_REFERENCE_FILES_INCLUDE, assignmentForViewer, assignmentsVisibleTo } from '../utils/assignment-view';
 import ExcelJS from 'exceljs';
@@ -58,12 +58,12 @@ function deadlineField(deadline: string | null | undefined) {
 // Fields a teacher may set on an assignment; anything else in the request body
 // (lessonId, id, counters) is ignored rather than written through.
 const EDITABLE_FIELDS = [
-  'allowedTypes', 'allowGithub', 'allowFile', 'requirements', 'aiInstructions', 'aiReviewEnabled', 'aiReviewLarge',
+  'allowedTypes', 'allowGithub', 'allowFile', 'requireBoth', 'requirements', 'aiInstructions', 'aiReviewEnabled', 'aiReviewLarge',
   'aiGitFromTag', 'aiGitToTag', 'hidden', 'optional',
 ] as const;
 
 // Visibility flags the teacher switches on and off; written only as true/false.
-const FLAG_FIELDS = { hidden: 'מוסתרת', optional: 'רשות' } as const;
+const FLAG_FIELDS = { hidden: 'מוסתרת', optional: 'רשות', requireBoth: 'חובת הגשה של קישור וגם קובץ' } as const;
 
 function flagField(key: keyof typeof FLAG_FIELDS, value: unknown): boolean {
   if (typeof value !== 'boolean') {
@@ -96,7 +96,7 @@ function editableFields(data: Record<string, unknown>) {
   // An emptied instructions box clears the stored prompt.
   if (typeof out.aiInstructions === 'string' && !out.aiInstructions.trim()) out.aiInstructions = null;
   for (const key of ['aiGitFromTag', 'aiGitToTag'] as const) if (key in out) out[key] = gitTagField(out[key]);
-  for (const key of ['hidden', 'optional'] as const) if (key in out) out[key] = flagField(key, out[key]);
+  for (const key of ['hidden', 'optional', 'requireBoth'] as const) if (key in out) out[key] = flagField(key, out[key]);
   if (out.aiGitFromTag && out.aiGitFromTag === out.aiGitToTag) {
     throw new AppError('Git tags are the same', 'תגית ההתחלה ותגית הסיום זהות - אין ביניהן שינויים לבדוק', 400);
   }
@@ -123,25 +123,26 @@ async function aiReferenceFilesField(lessonId: string, ids: unknown, mode: 'conn
 }
 
 /**
- * After the deadline moves, each submission's lateness follows the new date.
- * An automatic submission score is recalculated with it - also when it stays
- * late, by a different number of days; a score the teacher set herself is
- * left alone.
+ * After the deadline or the required submission parts change, each automatic
+ * submission score follows. With `followDeadline`, each submission's lateness
+ * follows the new date as well; a score the teacher set herself is left alone.
  */
-async function recomputeLateness(assignmentId: string, deadline: Date | null) {
+async function recomputeAutoScores(
+  assignmentId: string, deadline: Date | null, rule: SubmissionRule, followDeadline: boolean,
+) {
   const submissions = await prisma.submission.findMany({
     where: { assignmentId },
     select: {
-      id: true, submittedAt: true, isLate: true, checklist: true,
+      id: true, submittedAt: true, isLate: true, checklist: true, githubUrl: true, fileUrl: true,
       grade: { select: { gradedById: true, submissionScore: true } },
     },
   });
   const policy = await getLatePolicy();
   for (const sub of submissions) {
-    const isLate = deadline ? sub.submittedAt > deadline : false;
+    const isLate = followDeadline ? (deadline ? sub.submittedAt > deadline : false) : sub.isLate;
     if (isLate !== sub.isLate) await prisma.submission.update({ where: { id: sub.id }, data: { isLate } });
     if (sub.grade && !sub.grade.gradedById) {
-      const submissionScore = computeSubmissionScore(daysLate(isLate, sub.submittedAt, deadline), sub.checklist, policy);
+      const submissionScore = automaticScore(rule, { ...sub, isLate }, deadline, policy);
       if (submissionScore !== sub.grade.submissionScore) {
         await prisma.grade.update({ where: { submissionId: sub.id }, data: { submissionScore } });
       }
@@ -151,7 +152,7 @@ async function recomputeLateness(assignmentId: string, deadline: Date | null) {
 
 export async function createAssignment(lessonId: string, data: {
   title: string; description: string; deadline?: string | null;
-  allowedTypes?: string[]; allowGithub?: boolean; allowFile?: boolean;
+  allowedTypes?: string[]; allowGithub?: boolean; allowFile?: boolean; requireBoth?: boolean;
   requirements?: { id: string; text: string }[];
   aiInstructions?: string | null;
   aiReviewEnabled?: boolean;
@@ -180,7 +181,7 @@ export async function createAssignment(lessonId: string, data: {
 
 export async function updateAssignment(id: string, data: Partial<{
   title: string; description: string; deadline: string | null;
-  allowedTypes: string[]; allowGithub: boolean; allowFile: boolean;
+  allowedTypes: string[]; allowGithub: boolean; allowFile: boolean; requireBoth: boolean;
   requirements: { id: string; text: string }[];
   aiInstructions: string | null;
   aiReviewEnabled: boolean;
@@ -196,8 +197,11 @@ export async function updateAssignment(id: string, data: Partial<{
   if (data.description !== undefined) fields.description = requireText(data.description, 'description');
 
   const changesFiles = data.aiReferenceFileIds !== undefined;
-  const before = 'deadline' in fields || changesFiles
-    ? await prisma.assignment.findUnique({ where: { id }, select: { deadline: true, lessonId: true } })
+  const changesSubmissionParts = ['allowGithub', 'allowFile', 'requireBoth'].some((key) => key in fields);
+  const before = 'deadline' in fields || changesFiles || changesSubmissionParts
+    ? await prisma.assignment.findUnique({
+      where: { id }, select: { deadline: true, lessonId: true, allowGithub: true, allowFile: true, requireBoth: true },
+    })
     : null;
   if (changesFiles) {
     if (!before) throw new AppError('Assignment not found', 'המטלה לא נמצאה', 404);
@@ -208,9 +212,11 @@ export async function updateAssignment(id: string, data: Partial<{
   const nextDeadline = fields.deadline as Date | null | undefined;
   if (nextDeadline && nextDeadline.getTime() !== before?.deadline?.getTime()) rejectPastDeadline(nextDeadline);
   const assignment = await prisma.assignment.update({ where: { id }, data: fields, include: AI_REFERENCE_FILES_INCLUDE });
-  if ('deadline' in fields && before && before.deadline?.getTime() !== assignment.deadline?.getTime()) {
-    await recomputeLateness(id, assignment.deadline);
-  }
+  const deadlineMoved = 'deadline' in fields && before != null && before.deadline?.getTime() !== assignment.deadline?.getTime();
+  const partsChanged = before != null && (
+    before.allowGithub !== assignment.allowGithub || before.allowFile !== assignment.allowFile || before.requireBoth !== assignment.requireBoth
+  );
+  if (deadlineMoved || partsChanged) await recomputeAutoScores(id, assignment.deadline, assignment, deadlineMoved);
   return assignmentForViewer(assignment, 'ADMIN');
 }
 
@@ -331,6 +337,8 @@ export async function getAssignmentSubmissions(assignmentId: string, userId: str
       fileUrl: submissionFileLink(s, userId), fileName: s.fileName, githubUrl: s.githubUrl,
       notes: s.notes,
       submittedAt: s.submittedAt, isLate: s.isLate,
+      // Late by the deadline, but the teacher cleared the mark.
+      lateCancelled: !s.isLate && assignment.deadline != null && s.submittedAt > assignment.deadline,
       aiStatus: s.aiStatus, aiScore: s.aiScore, aiApproved: s.aiApproved,
       aiCodeReview: s.aiCodeReview, aiVerbalReview: s.aiVerbalReview, aiExtraAllowed: s.aiExtraAllowed, changesAllowed: s.changesAllowed, aiError: s.aiError,
       grade: s.grade ? {

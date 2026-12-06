@@ -5,9 +5,9 @@ import { uploadBuffer, createUploadSignature, destroyByUrl, isOwnUpload, submiss
 import { confirmUpload, discardPendingUpload } from './pending-uploads.service';
 import { releaseFileUrls } from './file-refs.service';
 import { assertLessonAccess } from './access.service';
-import { computeSubmissionScore, daysLate } from '../utils/grading';
+import { automaticScore, requiresBothParts } from '../utils/grading';
 import { getLatePolicy } from './settings.service';
-import { getRepoStatus, normalizeRepoName, parseRepoRef } from '../utils/github';
+import { getRepoStatus, getTagStatus, normalizeRepoName, parseRepoRef } from '../utils/github';
 import { VISIBLE_ASSIGNMENT } from '../utils/assignment-view';
 
 function urlExtension(url: string): string {
@@ -24,14 +24,17 @@ type SubmitPayload = {
     uploadedFile?: { url: string; originalName: string };
 };
 
-/** Ensures no orphaned stored file remains: a failed submission removes its new file, a successful one the replaced file. */
+/**
+ * Ensures no orphaned stored file remains: a failed submission removes its new file, a successful one the replaced file.
+ * `warnings` are things the student should know about a submission that was accepted anyway.
+ */
 export async function submitAssignment(assignmentId: string, studentId: string, payload: SubmitPayload) {
   const uploaded: { url: string | null } = { url: null };
   try {
-    const { submission, replacedFileUrl } = await saveSubmission(assignmentId, studentId, payload, uploaded);
+    const { submission, replacedFileUrl, warnings } = await saveSubmission(assignmentId, studentId, payload, uploaded);
     if (payload.uploadedFile) await confirmUpload(payload.uploadedFile.url);
     if (replacedFileUrl && replacedFileUrl !== submission.fileUrl) await releaseFileUrls([replacedFileUrl]);
-    return submission;
+    return { submission, warnings };
   } catch (err) {
     if (uploaded.url) await destroyByUrl(uploaded.url).catch((e) => console.error('[storage] cleanup failed:', uploaded.url, e));
     if (payload.uploadedFile) await discardPendingUpload(payload.uploadedFile.url, studentId);
@@ -67,10 +70,12 @@ async function saveSubmission(
     throw new AppError('Submission already checked by the teacher', CHECKED_BY_TEACHER, 409);
   }
 
-  // A submission is exactly one kind; fields that don't apply are cleared on resubmit.
+  // A submission is one kind, unless both a repo and a file are required: then each is
+  // kept when the other is handed in. Fields that don't apply are cleared on resubmit.
   let fileUrl: string | null = null;
   let fileName: string | null = null;
   let githubUrl: string | null = null;
+  const warnings: string[] = [];
 
   if (payload.repoName) {
     if (!assignment.allowGithub) throw new AppError('GitHub not allowed for this assignment', 'הגשת GitHub אינה מותרת במטלה זו', 400);
@@ -95,6 +100,7 @@ async function saveSubmission(
       );
     }
     githubUrl = `https://github.com/${student.githubUsername}/${repoName}`;
+    warnings.push(...await missingTagWarnings(student.githubUsername, repoName, assignment));
   } else if (payload.file || payload.uploadedFile) {
     if (!assignment.allowFile) throw new AppError('File upload not allowed for this assignment', 'העלאת קובץ אינה מותרת במטלה זו', 400);
     const originalName = payload.file ? payload.file.originalName : payload.uploadedFile!.originalName;
@@ -126,14 +132,47 @@ async function saveSubmission(
   }
 
   const isLate = assignment.deadline ? new Date() > assignment.deadline : false;
-  const notes = payload.notes ?? null;
+  // A part that is already handed in stays when the other one is added.
+  const merging = Boolean(existing) && requiresBothParts(assignment);
+  const parts = merging ? keepOtherPart({ fileUrl, fileName, githubUrl }, existing!) : { fileUrl, fileName, githubUrl };
+  // Adding the second part is not a new submission, so the note written with the first stays.
+  const notes = payload.notes ?? (merging ? existing!.notes : null);
   // undefined leaves the stored checklist untouched on resubmit; a real array replaces it.
   const checklist = payload.checklist === undefined ? undefined : (payload.checklist as any);
 
-  const submission = await writeSubmission(assignmentId, studentId, existing, {
-    fileUrl, fileName, githubUrl, notes, checklist, isLate, deadline: assignment.deadline,
+  const submission = await writeSubmission(assignmentId, studentId, existing, assignment, {
+    ...parts, notes, checklist, isLate, deadline: assignment.deadline,
   });
-  return { submission, replacedFileUrl: existing?.fileUrl ?? null };
+  return { submission, replacedFileUrl: existing?.fileUrl ?? null, warnings };
+}
+
+interface SubmissionContent { fileUrl: string | null; fileName: string | null; githubUrl: string | null }
+
+/** The new content with whichever part it lacks taken from the stored submission. */
+function keepOtherPart(next: SubmissionContent, stored: SubmissionContent): SubmissionContent {
+  return {
+    githubUrl: next.githubUrl ?? stored.githubUrl,
+    fileUrl: next.fileUrl ?? stored.fileUrl,
+    fileName: next.fileUrl ? next.fileName : stored.fileName,
+  };
+}
+
+/**
+ * What to tell a student whose repo lacks a tag the assignment names. The
+ * submission is accepted anyway; a tag GitHub cannot confirm either way is not reported.
+ */
+async function missingTagWarnings(
+  owner: string, repo: string, assignment: { aiGitFromTag: string | null; aiGitToTag: string | null },
+): Promise<string[]> {
+  const tags = [...new Set([assignment.aiGitFromTag, assignment.aiGitToTag].filter((t): t is string => Boolean(t)))];
+  const warnings: string[] = [];
+  for (const tag of tags) {
+    if (await getTagStatus(owner, repo, tag) !== 'missing') continue;
+    warnings.push(
+      `ההגשה התקבלה, אבל בריפו ${repo} אין תגית בשם ${tag}. כדי שהחלק הנכון ייבדק, יש ליצור את התגית ולדחוף אותה: git tag ${tag} ואז git push origin ${tag}`
+    );
+  }
+  return warnings;
 }
 
 /** Saves the student's submission, replacing any existing one, with its automatic score. */
@@ -141,6 +180,7 @@ async function writeSubmission(
   assignmentId: string,
   studentId: string,
   existing: { id: string } | null,
+  rule: { allowGithub: boolean; allowFile: boolean; requireBoth: boolean },
   content: {
     fileUrl: string | null; fileName: string | null; githubUrl: string | null;
     notes: string | null; checklist: any; isLate: boolean; deadline: Date | null;
@@ -172,8 +212,7 @@ async function writeSubmission(
   }
 
   // Automatic submission score, visible to the student at once; teacher-given contentScore/feedback is untouched.
-  const lateDays = daysLate(isLate, submission.submittedAt, deadline);
-  const submissionScore = computeSubmissionScore(lateDays, submission.checklist, await getLatePolicy());
+  const submissionScore = automaticScore(rule, submission, deadline, await getLatePolicy());
   await prisma.grade.upsert({
     where: { submissionId: submission.id },
     create: { submissionId: submission.id, submissionScore },
@@ -198,7 +237,7 @@ type TeacherSubmitPayload = {
 export async function submitForStudent(assignmentId: string, studentId: string, payload: TeacherSubmitPayload) {
   const uploaded: { url: string | null } = { url: null };
   try {
-    const assignment = await prisma.assignment.findUnique({ where: { id: assignmentId }, select: { id: true, deadline: true } });
+    const assignment = await prisma.assignment.findUnique({ where: { id: assignmentId }, select: { id: true, deadline: true, allowGithub: true, allowFile: true, requireBoth: true } });
     if (!assignment) throw new AppError('Assignment not found', 'המטלה לא נמצאה', 404);
     const student = await prisma.user.findUnique({ where: { id: studentId }, select: { role: true, githubUsername: true } });
     if (student?.role !== 'STUDENT') throw new AppError('Student not found', 'התלמידה לא נמצאה', 404);
@@ -234,8 +273,11 @@ export async function submitForStudent(assignmentId: string, studentId: string, 
       throw new AppError('No file or repo provided', 'יש לצרף קובץ או קישור לריפו', 400);
     }
 
-    const submission = await writeSubmission(assignmentId, studentId, existing, {
-      fileUrl, fileName, githubUrl, notes: existing?.notes ?? null, checklist: undefined, isLate: payload.isLate === true,
+    const parts = existing && requiresBothParts(assignment)
+      ? keepOtherPart({ fileUrl, fileName, githubUrl }, existing)
+      : { fileUrl, fileName, githubUrl };
+    const submission = await writeSubmission(assignmentId, studentId, existing, assignment, {
+      ...parts, notes: existing?.notes ?? null, checklist: undefined, isLate: payload.isLate === true,
       deadline: assignment.deadline,
     });
     if (existing?.fileUrl && existing.fileUrl !== submission.fileUrl) await releaseFileUrls([existing.fileUrl]);
@@ -379,6 +421,34 @@ export async function getSubmissionById(id: string, userId: string, role: string
 export async function setSubmissionChangesAllowed(submissionId: string, allowed: boolean) {
   const updated = await prisma.submission.updateMany({ where: { id: submissionId }, data: { changesAllowed: allowed } });
   if (updated.count === 0) throw new AppError('Submission not found', 'ההגשה לא נמצאה', 404);
+}
+
+/**
+ * The teacher clears the late mark of a submission (a waived deadline), or puts
+ * it back. Only a submission handed in after the deadline can be marked late
+ * again. The automatic score follows; a score the teacher set herself stays.
+ */
+export async function setSubmissionLate(submissionId: string, late: boolean, actorId: string) {
+  const submission = await prisma.submission.findUnique({
+    where: { id: submissionId }, include: { assignment: true, grade: true },
+  });
+  if (!submission) throw new AppError('Submission not found', 'ההגשה לא נמצאה', 404);
+  const { assignment } = submission;
+  if (late && !(assignment.deadline && submission.submittedAt > assignment.deadline)) {
+    throw new AppError('Submission was not late', 'ההגשה הוגשה במועד, ולכן אין איחור לסמן', 400);
+  }
+  const unchanged = submission.grade?.submissionScore ?? null;
+  if (submission.isLate === late) return { isLate: late, scoreRecalculated: false, submissionScore: unchanged };
+
+  await prisma.submission.update({ where: { id: submissionId }, data: { isLate: late } });
+  const scoreRecalculated = Boolean(submission.grade && !submission.grade.gradedById);
+  let submissionScore = unchanged;
+  if (scoreRecalculated) {
+    submissionScore = automaticScore(assignment, { ...submission, isLate: late }, assignment.deadline, await getLatePolicy());
+    await prisma.grade.update({ where: { submissionId }, data: { submissionScore } });
+  }
+  console.info(`[submissions] late mark of submission ${submissionId} set to ${late} by ${actorId}`);
+  return { isLate: late, scoreRecalculated, submissionScore };
 }
 
 type TeacherGradeFields = Parameters<typeof teacherChecked>[0] & object;

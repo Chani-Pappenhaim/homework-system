@@ -228,6 +228,9 @@ model Assignment {
   allowedTypes    String[]  @default([])
   allowGithub     Boolean   @default(true)
   allowFile       Boolean   @default(true)
+  // With both methods allowed: both a repo link and a file are expected, and a
+  // submission with only one earns a proportional share of the submission score.
+  requireBoth     Boolean   @default(false)
   requirements    Json?
   aiInstructions  String?
   // Off for exercises the teacher never wants an AI to check: no review can be

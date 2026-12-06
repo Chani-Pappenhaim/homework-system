@@ -81,26 +81,33 @@ export function registerAiReviewWorker(connection: IORedis): Worker<AiReviewJobD
         const fileRef = (submission.fileName || submission.fileUrl || '').toLowerCase();
         const limits = submission.assignment.aiReviewLarge ? LARGE_REVIEW_LIMITS : DEFAULT_REVIEW_LIMITS;
 
-        let code = '';
+        // A submission holding both a repo and a file is reviewed as a whole; each part reads what it can.
+        const parts: string[] = [];
         if (submission.githubUrl) {
           // An exercise given in parts: the code as it is at the part's tag, and
           // what changed since the previous part's tag.
           const { aiGitFromTag: fromTag, aiGitToTag: toTag } = submission.assignment;
-          code = await fetchGithubCode(submission.githubUrl, limits, toTag ?? 'HEAD').catch(githubInputError);
-          if (fromTag && code.trim()) {
+          let repoCode = await fetchGithubCode(submission.githubUrl, limits, toTag ?? 'HEAD').catch(githubInputError);
+          if (fromTag && repoCode.trim()) {
             const diff = await fetchGithubDiff(submission.githubUrl, fromTag, toTag ?? undefined).catch(githubInputError);
-            code += `\n\n--- השינויים מתגית ${fromTag} עד ${toTag ?? 'הקוד העדכני'} ---\n${diff || '[לא השתנה אף קובץ קוד]'}`;
+            repoCode += `\n\n--- השינויים מתגית ${fromTag} עד ${toTag ?? 'הקוד העדכני'} ---\n${diff || '[לא השתנה אף קובץ קוד]'}`;
           }
-        } else if (submission.fileUrl && fileRef.endsWith('.zip')) {
-          code = await extractZipCode(await downloadFile(toDeliveryUrl(submission.fileUrl)), limits);
+          parts.push(repoCode);
+        }
+        if (submission.fileUrl && fileRef.endsWith('.zip')) {
+          parts.push(await extractZipCode(await downloadFile(toDeliveryUrl(submission.fileUrl)), limits));
         } else if (submission.fileUrl && fileRef.endsWith('.docx')) {
-          code = await extractDocxText(await downloadFile(toDeliveryUrl(submission.fileUrl)));
-        } else {
+          parts.push(await extractDocxText(await downloadFile(toDeliveryUrl(submission.fileUrl))));
+        } else if (!submission.githubUrl) {
           throw new AiReviewInputError(
             'Unsupported submission type for AI review: expected a GitHub URL, a .zip file, or a .docx file',
             'בדיקת AI אפשרית רק להגשה מ-GitHub, לקובץ ZIP או לקובץ Word (docx).'
           );
         }
+        const readable = parts.filter((part) => part.trim());
+        const code = readable.length > 1
+          ? readable.map((part, i) => `=== ${i === 0 && submission.githubUrl ? 'הריפו שהוגש' : 'הקובץ שהוגש'} ===\n${part}`).join('\n\n')
+          : readable[0] ?? '';
 
         // Without this Gemini gets an empty prompt and grades nothing.
         if (!code.trim()) {

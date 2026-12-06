@@ -199,13 +199,14 @@ describe('submissions controller', () => {
   });
 
   it('POST /api/assignments/:id/submit succeeds for a student', async () => {
-    (submissionsService.submitAssignment as any).mockResolvedValue({ id: 'sub1', githubUrl: 'g' });
+    (submissionsService.submitAssignment as any).mockResolvedValue({ submission: { id: 'sub1', githubUrl: 'g' }, warnings: ['w'] });
     const res = await request(app)
       .post('/api/assignments/a1/submit')
       .set('Authorization', `Bearer ${studentToken}`)
       .send({ repoName: 'my-repo' });
     expect(res.status).toBe(200);
     expect(res.body.data.submission).toMatchObject({ id: 'sub1' });
+    expect(res.body.data.warnings).toEqual(['w']);
     expect(submissionsService.submitAssignment).toHaveBeenCalledWith('a1', 'stud1', { repoName: 'my-repo', notes: undefined });
   });
 

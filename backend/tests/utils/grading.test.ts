@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { computeSubmissionScore, daysLate } from '../../src/utils/grading';
+import { automaticScore, completenessShare, computeSubmissionScore, daysLate, requiresBothParts } from '../../src/utils/grading';
 
 const deadline = new Date('2026-10-20T23:59:00Z');
 const at = (iso: string) => new Date(iso);
@@ -33,5 +33,34 @@ describe('computeSubmissionScore', () => {
   it('also docks unchecked checklist items, never below 0', () => {
     expect(computeSubmissionScore(1, [{ checked: false }, { checked: true }])).toBe(93);
     expect(computeSubmissionScore(50, [{ checked: false }], { perDay: 100, max: 100 })).toBe(0);
+  });
+});
+
+describe('required submission parts', () => {
+  const both = { allowGithub: true, allowFile: true, requireBoth: true };
+  const repoOnly = { githubUrl: 'https://github.com/a/b', fileUrl: null };
+  const policy = { perDay: 2, max: 20 };
+
+  it('requires both parts only when the assignment allows both', () => {
+    expect(requiresBothParts(both)).toBe(true);
+    expect(requiresBothParts({ ...both, allowFile: false })).toBe(false);
+    expect(requiresBothParts({ ...both, requireBoth: false })).toBe(false);
+  });
+
+  it('counts the share of the required parts handed in', () => {
+    expect(completenessShare(both, repoOnly)).toBe(0.5);
+    expect(completenessShare(both, { githubUrl: 'g', fileUrl: 'f' })).toBe(1);
+    expect(completenessShare({ ...both, requireBoth: false }, repoOnly)).toBe(1);
+  });
+
+  it('scales the score by the share, after the late and checklist deductions', () => {
+    expect(computeSubmissionScore(0, undefined, policy, 0.5)).toBe(50);
+    expect(computeSubmissionScore(3, undefined, policy, 0.5)).toBe(47);
+  });
+
+  it('gives half of the full score for one of two required parts', () => {
+    const submission = { ...repoOnly, isLate: false, submittedAt: new Date(), checklist: null };
+    expect(automaticScore(both, submission, null, policy)).toBe(50);
+    expect(automaticScore(both, { ...submission, fileUrl: 'f' }, null, policy)).toBe(100);
   });
 });
