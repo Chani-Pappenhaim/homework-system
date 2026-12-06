@@ -117,6 +117,27 @@ describe('TeacherMessagesPage', () => {
     // Typing into the rich editor is slow when the whole suite runs in parallel.
   }, 15000);
 
+  it('marks the conversation read when only an emoji reaction on her message is new', async () => {
+    const mine = entry({
+      id: 'e1', content: 'הודעה שלי', fromTeacher: true, mine: true,
+      reactions: [{ emoji: '👍', count: 1, mine: false, names: ['דנה'], unseen: true }],
+    });
+    serve([listRow({ id: 'm1', unread: true, unreadCount: 1, lastEntry: mine })], detail({ id: 'm1' }, [mine]));
+    renderWithProviders(<TeacherMessagesPage />);
+    await userEvent.click(await screen.findByRole('button', { name: /דנה/ }));
+    await waitFor(() => expect(markRead).toHaveBeenCalledWith('m1'));
+    expect(markRead).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not mark anything read when no entry or emoji is new', async () => {
+    const mine = entry({ id: 'e1', content: 'הודעה שלי', fromTeacher: true, mine: true });
+    serve([listRow({ id: 'm1', lastEntry: mine })], detail({ id: 'm1' }, [mine]));
+    renderWithProviders(<TeacherMessagesPage />);
+    await userEvent.click(await screen.findByRole('button', { name: /דנה/ }));
+    await screen.findByPlaceholderText('כתבי תגובה…');
+    expect(markRead).not.toHaveBeenCalled();
+  });
+
   it('"back to messages" only closes the conversation - nothing is deleted and it stays listed', async () => {
     serve();
     renderWithProviders(<TeacherMessagesPage />);

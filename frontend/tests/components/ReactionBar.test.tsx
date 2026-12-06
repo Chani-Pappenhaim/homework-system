@@ -5,8 +5,8 @@ import { ReactionBar } from '@/components/messages/ReactionBar';
 import { REACTION_EMOJIS } from '@/lib/reactions';
 
 const reactions = [
-  { emoji: '👍', count: 2, mine: true, names: ['דנה', 'את'] },
-  { emoji: '🙏', count: 1, mine: false, names: ['רבקה'] },
+  { emoji: '👍', count: 2, mine: true, names: ['דנה', 'את'], unseen: false },
+  { emoji: '🙏', count: 1, mine: false, names: ['רבקה'], unseen: false },
 ];
 
 describe('ReactionBar', () => {
@@ -14,6 +14,11 @@ describe('ReactionBar', () => {
     render(<ReactionBar reactions={reactions} onToggle={vi.fn()} />);
     expect(screen.getByRole('button', { name: '👍 2, הוספת' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: '🙏 1' })).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('marks a reaction that is new to the viewer', () => {
+    render(<ReactionBar reactions={[{ ...reactions[1], unseen: true }]} onToggle={vi.fn()} />);
+    expect(screen.getByRole('button', { name: '🙏 1, חדש' })).toBeInTheDocument();
   });
 
   it('names who reacted in the tooltip', () => {

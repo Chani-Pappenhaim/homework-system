@@ -7,7 +7,20 @@ import type { MessageDetailDTO } from '@/types';
 export const threadQueryKey = (id: string | null) => ['message-thread', id] as const;
 
 /**
- * The thread that is open: loads it, and marks what it has new as read — also
+ * What in the thread is new to the viewer: an entry from someone else she has
+ * not read, or an emoji someone put on one of her entries. Returns a token that
+ * changes when something newer arrives, or null when everything has been seen.
+ */
+export function newestUnseen(thread: MessageDetailDTO): string | null {
+  const entry = thread.entries.filter((e) => !e.mine && !e.isRead).at(-1);
+  const reacted = thread.entries.filter((e) => e.reactions.some((r) => r.unseen));
+  if (!entry && reacted.length === 0) return null;
+  const emojis = reacted.map((e) => `${e.id}${e.reactions.filter((r) => r.unseen).map((r) => r.emoji).join('')}`);
+  return [entry?.id ?? '', ...emojis].join('|');
+}
+
+/**
+ * The thread that is open: loads it, and marks what it has new (entries and emoji reactions) as read — also
  * when a new entry arrives while it is open. Once per newest unread entry, so a
  * refetch before the mark lands doesn't resend it.
  */
@@ -23,10 +36,9 @@ export function useOpenThread(openId: string | null, markRead: (id: string) => v
 
   const markedRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!thread) { markedRef.current = null; return; }
-    const newest = thread.entries.filter((e) => !e.mine && !e.isRead).at(-1);
-    if (!newest) return;
-    const mark = `${thread.id}:${newest.id}`;
+    const pending = thread ? newestUnseen(thread) : null;
+    if (!thread || !pending) { markedRef.current = null; return; }
+    const mark = `${thread.id}:${pending}`;
     if (markedRef.current === mark) return;
     markedRef.current = mark;
     markRead(thread.id);

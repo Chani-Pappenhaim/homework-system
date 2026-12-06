@@ -368,6 +368,8 @@ export interface ReactionDTO {
   count: number;
   mine: boolean;
   names: string[];
+  /** New to the viewer: she has not opened the conversation since it arrived. */
+  unseen: boolean;
 }
 
 export interface MessageEntryDTO {

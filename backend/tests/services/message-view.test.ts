@@ -25,13 +25,27 @@ describe('aggregateReactions', () => {
   it('groups per emoji in the whitelist order, with counts, my flag and names', () => {
     const out = aggregateReactions(dina, 'GROUP_VISIBLE', rows);
     expect(out.map((r) => r.emoji)).toEqual(['👍', '❤️']);
-    expect(out[0]).toEqual({ emoji: '👍', count: 3, mine: true, names: ['אני', 'המורה', 'רחל'] });
+    expect(out[0]).toEqual({ emoji: '👍', count: 3, mine: true, names: ['אני', 'המורה', 'רחל'], unseen: false });
     expect(out[1]).toMatchObject({ count: 1, mine: false, names: ['רחל'] });
+  });
+
+  it('flags an emoji as unseen while any of its reactions is not yet seen by the entry author', () => {
+    const out = aggregateReactions(dina, 'GROUP_VISIBLE', [
+      { emoji: '👍', reactor: reactor('t1', 'מורה', 'ADMIN'), seenByAuthor: false },
+      { emoji: '👍', reactor: reactor('s2', 'רחל', 'STUDENT'), seenByAuthor: true },
+      { emoji: '🙂', reactor: reactor('s2', 'רחל', 'STUDENT'), seenByAuthor: true },
+    ]);
+    expect(out.map((r) => [r.emoji, r.unseen])).toEqual([['👍', true], ['🙂', false]]);
+  });
+
+  it('does not flag a reaction the viewer may not see', () => {
+    const out = aggregateReactions(dina, 'GROUP_BCC', [{ emoji: '👍', reactor: reactor('s2', 'רחל', 'STUDENT'), seenByAuthor: false }]);
+    expect(out).toEqual([]);
   });
 
   it('hides other students reactions from a student in a hidden-copy thread', () => {
     const out = aggregateReactions(dina, 'GROUP_BCC', rows);
-    expect(out).toEqual([{ emoji: '👍', count: 2, mine: true, names: ['אני', 'המורה'] }]);
+    expect(out).toEqual([{ emoji: '👍', count: 2, mine: true, names: ['אני', 'המורה'], unseen: false }]);
   });
 
   it('shows the teacher every reaction in a hidden-copy thread', () => {
