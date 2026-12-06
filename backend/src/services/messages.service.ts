@@ -162,9 +162,9 @@ function lastActivity(m: { createdAt: Date; lastEntry: { createdAt: Date } | nul
   return (m.lastEntry?.createdAt ?? m.createdAt).getTime();
 }
 
-/** Orders threads by newest activity first. */
-function latestFirst<T extends { createdAt: Date; lastEntry: { createdAt: Date } | null }>(threads: T[]): T[] {
-  return [...threads].sort((a, b) => lastActivity(b) - lastActivity(a));
+/** Orders threads with unread ones first, each group by newest activity first. */
+function unreadThenLatest<T extends { createdAt: Date; lastEntry: { createdAt: Date } | null; unread: boolean }>(threads: T[]): T[] {
+  return [...threads].sort((a, b) => Number(b.unread) - Number(a.unread) || lastActivity(b) - lastActivity(a));
 }
 
 /** Entry count and newest entry date per thread, for the entries matching `where`, in one grouped query. */
@@ -211,7 +211,7 @@ export async function getAllMessages(teacherId = '') {
     entryStatsByThread(ids, { authorId: { not: null }, readByTeacher: false }),
     unseenReactionCounts(ids, null),
   ]);
-  return latestFirst(threads.map((t) => toThreadSummary(
+  return unreadThenLatest(threads.map((t) => toThreadSummary(
     viewer, t, t.participants, t._count.participants, t.entries[0],
     { total: totals.get(t.id)?.count ?? 0, unreadCount: (unread.get(t.id)?.count ?? 0) + (reactionsUnread.get(t.id) ?? 0) },
   )));
@@ -238,7 +238,7 @@ export async function getMyMessages(studentId: string) {
     entryStatsByThread(ids, visible, othersEntriesWhere(viewer)),
     unseenReactionCounts(ids, studentId),
   ]);
-  return latestFirst(shown.map((t) => {
+  return unreadThenLatest(shown.map((t) => {
     const readAt = t.participants[0]?.lastReadAt ?? null;
     const latestOther = fromOthers.get(t.id)?.latest ?? null;
     const unread = (latestOther !== null && (readAt === null || latestOther > readAt)) || (reactionsUnread.get(t.id) ?? 0) > 0;

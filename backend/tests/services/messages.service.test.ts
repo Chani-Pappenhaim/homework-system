@@ -233,6 +233,35 @@ describe('inbox lists', () => {
     expect((await getMyMessages('s1')).map((m: any) => m.id)).toEqual(['old-replied', 'new-quiet']);
   });
 
+  it('lists unread threads first for the teacher, each group newest first', async () => {
+    p.messageThread.findMany.mockResolvedValue([
+      summaryThread('read-new', at(1), at(20)),
+      summaryThread('unread-old', at(1), at(5)),
+      summaryThread('unread-new', at(1), at(10)),
+      summaryThread('read-old', at(1), at(3)),
+    ]);
+    const count = (id: string, n: number) => ({ threadId: id, _count: { _all: n }, _max: { createdAt: at(5) } });
+    p.messageEntry.groupBy
+      .mockResolvedValueOnce([count('read-new', 1), count('unread-old', 1), count('unread-new', 1), count('read-old', 1)])
+      .mockResolvedValueOnce([count('unread-old', 1), count('unread-new', 1)]);
+    expect((await getAllMessages('t1')).map((m: any) => m.id)).toEqual(['unread-new', 'unread-old', 'read-new', 'read-old']);
+  });
+
+  it('lists unread threads first for a student, including one unread only through a reaction', async () => {
+    const read = { studentId: 's1', lastReadAt: at(30), hiddenAt: null };
+    p.messageThread.findMany.mockResolvedValue([
+      summaryThread('read-new', at(1), at(20), { participants: [read] }),
+      summaryThread('reacted-old', at(1), at(4), { participants: [read] }),
+      summaryThread('unread-mid', at(1), at(10), { participants: [{ ...read, lastReadAt: at(2) }] }),
+    ]);
+    p.messageEntry.groupBy.mockResolvedValueOnce([]).mockResolvedValueOnce([
+      { threadId: 'read-new', _count: { _all: 1 }, _max: { createdAt: at(20) } },
+      { threadId: 'unread-mid', _count: { _all: 1 }, _max: { createdAt: at(10) } },
+    ]);
+    p.entryReaction.findMany.mockResolvedValue([{ entry: { threadId: 'reacted-old' } }]);
+    expect((await getMyMessages('s1')).map((m: any) => m.id)).toEqual(['unread-mid', 'reacted-old', 'read-new']);
+  });
+
   it('counts replies per thread from the grouped query, not from loaded entries', async () => {
     p.messageThread.findMany.mockResolvedValue([summaryThread('a', at(1), at(2)), summaryThread('b', at(3), at(3))]);
     p.messageEntry.groupBy
