@@ -340,10 +340,27 @@ describe('ai-usage controller', () => {
   });
 
   it('PUT /api/ai-usage/settings saves a valid choice', async () => {
-    p.appSettings.upsert.mockResolvedValue({ id: 'app', aiPaidFallback: 'NEVER' });
+    p.appSettings.upsert.mockResolvedValue({ id: 'app', aiPaidFallback: 'NEVER', aiModel: null, aiGeneralInstructions: null });
     const res = await request(app).put('/api/ai-usage/settings').set(...bearer(admin)).send({ paidFallback: 'NEVER' });
     expect(res.status).toBe(200);
-    expect(res.body.data).toEqual({ paidFallback: 'NEVER' });
+    expect(res.body.data).toEqual({ paidFallback: 'NEVER', model: null, generalInstructions: null });
+  });
+
+  it('PUT /api/ai-usage/settings saves the model and the general instructions', async () => {
+    p.appSettings.upsert.mockResolvedValue({
+      id: 'app', aiPaidFallback: 'DAILY_QUOTA', aiModel: 'gemini-2.5-flash', aiGeneralInstructions: 'כתבי בחום',
+    });
+    const res = await request(app).put('/api/ai-usage/settings').set(...bearer(admin))
+      .send({ model: 'gemini-2.5-flash', generalInstructions: 'כתבי בחום' });
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({ model: 'gemini-2.5-flash', generalInstructions: 'כתבי בחום' });
+    expect(JSON.stringify(res.body)).not.toMatch(/api.?key/i);
+  });
+
+  it('PUT /api/ai-usage/settings rejects a model id that is not a plain id', async () => {
+    const res = await request(app).put('/api/ai-usage/settings').set(...bearer(admin)).send({ model: 'a/b?c' });
+    expect(res.status).toBe(400);
+    expect(p.appSettings.upsert).not.toHaveBeenCalled();
   });
 
   it('PUT /api/ai-usage/settings rejects an unknown choice with 400', async () => {

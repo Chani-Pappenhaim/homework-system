@@ -5,6 +5,7 @@ vi.mock('../../src/config/prisma', () => ({
 }));
 
 import { prisma } from '../../src/config/prisma';
+import { MAX_AI_GENERAL_INSTRUCTIONS } from '../../src/utils/ai-prompt';
 import {
   getAiSettings, updateAiSettings, getEmailSettings, updateEmailSettings, emailSenderName, MAX_SENDER_NAME,
   getLatePolicy, updateLatePolicy, getQuietHours, updateQuietHours,
@@ -18,28 +19,34 @@ beforeEach(() => {
 });
 
 describe('settings.service.getAiSettings', () => {
-  it('reads the saved setting', async () => {
-    p.appSettings.findUnique.mockResolvedValue({ id: 'app', aiPaidFallback: 'NEVER' });
-    expect(await getAiSettings()).toEqual({ paidFallback: 'NEVER' });
+  it('reads the saved settings', async () => {
+    p.appSettings.findUnique.mockResolvedValue({
+      id: 'app', aiPaidFallback: 'NEVER', aiModel: 'gemini-2.5-flash', aiGeneralInstructions: 'כתבי בחום',
+    });
+    expect(await getAiSettings()).toEqual({ paidFallback: 'NEVER', model: 'gemini-2.5-flash', generalInstructions: 'כתבי בחום' });
     expect(p.appSettings.findUnique).toHaveBeenCalledWith({ where: { id: 'app' } });
   });
 
-  it('falls back to the daily quota until the teacher first saves', async () => {
+  it('falls back to the defaults until the teacher first saves', async () => {
     p.appSettings.findUnique.mockResolvedValue(null);
-    expect(await getAiSettings()).toEqual({ paidFallback: 'DAILY_QUOTA' });
+    expect(await getAiSettings()).toEqual({ paidFallback: 'DAILY_QUOTA', model: null, generalInstructions: null });
   });
 
   it('falls back to the defaults when the database cannot be read', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     p.appSettings.findUnique.mockRejectedValue(new Error('connection refused'));
-    expect(await getAiSettings()).toEqual({ paidFallback: 'DAILY_QUOTA' });
+    expect(await getAiSettings()).toEqual({ paidFallback: 'DAILY_QUOTA', model: null, generalInstructions: null });
   });
 });
 
 describe('settings.service.updateAiSettings', () => {
+  const row = (over = {}) => ({ id: 'app', aiPaidFallback: 'ANY_LIMIT', aiModel: null, aiGeneralInstructions: null, ...over });
+
   it('saves the single settings row', async () => {
-    p.appSettings.upsert.mockResolvedValue({ id: 'app', aiPaidFallback: 'ANY_LIMIT' });
-    expect(await updateAiSettings({ paidFallback: 'ANY_LIMIT' })).toEqual({ paidFallback: 'ANY_LIMIT' });
+    p.appSettings.upsert.mockResolvedValue(row());
+    expect(await updateAiSettings({ paidFallback: 'ANY_LIMIT' })).toEqual({
+      paidFallback: 'ANY_LIMIT', model: null, generalInstructions: null,
+    });
     expect(p.appSettings.upsert).toHaveBeenCalledWith({
       where: { id: 'app' },
       create: { id: 'app', aiPaidFallback: 'ANY_LIMIT' },
@@ -47,8 +54,47 @@ describe('settings.service.updateAiSettings', () => {
     });
   });
 
-  it.each([['SOMETIMES'], [undefined], [42]])('rejects %s', async (paidFallback) => {
+  it.each([['SOMETIMES'], [42]])('rejects the fallback %s', async (paidFallback) => {
     await expect(updateAiSettings({ paidFallback })).rejects.toMatchObject({ status: 400 });
+    expect(p.appSettings.upsert).not.toHaveBeenCalled();
+  });
+
+  it('rejects an update that changes nothing', async () => {
+    await expect(updateAiSettings({})).rejects.toMatchObject({ status: 400 });
+    expect(p.appSettings.upsert).not.toHaveBeenCalled();
+  });
+
+  it('changes only what was sent', async () => {
+    p.appSettings.upsert.mockResolvedValue(row({ aiModel: 'gemini-2.5-pro' }));
+    await updateAiSettings({ model: '  gemini-2.5-pro ' });
+    expect(p.appSettings.upsert.mock.calls[0][0].update).toEqual({ aiModel: 'gemini-2.5-pro' });
+  });
+
+  it('an empty model goes back to the default', async () => {
+    p.appSettings.upsert.mockResolvedValue(row());
+    await updateAiSettings({ model: '   ' });
+    expect(p.appSettings.upsert.mock.calls[0][0].update).toEqual({ aiModel: null });
+  });
+
+  it.each([['models/gemini'], ['gemini flash'], ['gemini?key=1'], ['../x'], ['א'], ['a'.repeat(65)], [42]])(
+    'refuses the model id %s',
+    async (model) => {
+      await expect(updateAiSettings({ model })).rejects.toMatchObject({ status: 400 });
+      expect(p.appSettings.upsert).not.toHaveBeenCalled();
+    }
+  );
+
+  it('saves the general instructions trimmed, and an empty text clears them', async () => {
+    p.appSettings.upsert.mockResolvedValue(row());
+    await updateAiSettings({ generalInstructions: '  כתבי בלשון נקבה\r\nבקצרה  ' });
+    expect(p.appSettings.upsert.mock.calls[0][0].update).toEqual({ aiGeneralInstructions: 'כתבי בלשון נקבה\nבקצרה' });
+    await updateAiSettings({ generalInstructions: '  ' });
+    expect(p.appSettings.upsert.mock.calls[1][0].update).toEqual({ aiGeneralInstructions: null });
+  });
+
+  it('refuses general instructions that are too long or not text', async () => {
+    await expect(updateAiSettings({ generalInstructions: 'א'.repeat(MAX_AI_GENERAL_INSTRUCTIONS + 1) })).rejects.toMatchObject({ status: 400 });
+    await expect(updateAiSettings({ generalInstructions: 5 })).rejects.toMatchObject({ status: 400 });
     expect(p.appSettings.upsert).not.toHaveBeenCalled();
   });
 });

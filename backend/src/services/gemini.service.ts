@@ -2,7 +2,8 @@ import type { AiTier } from '@prisma/client';
 import { prisma } from '../config/prisma';
 import type { InlineAttachment } from '../utils/code-extraction';
 import { countFreeRequest, markFreeTierAvailable, markFreeTierExhausted, routeFreeTier } from './gemini-quota';
-import { getAiSettings } from './settings.service';
+import { getAiSettings, type AiSettings } from './settings.service';
+import { generalInstructionsSection } from '../utils/ai-prompt';
 
 // Each billing tier needs its own key, since billing belongs to the key's Google Cloud project.
 // The paid key is used as the paidFallback setting allows (see callGemini). Read lazily so a missing key fails clearly at call time.
@@ -11,7 +12,8 @@ const paidApiKey = () => process.env.GEMINI_API_KEY_PAID || undefined;
 
 // Google retires model ids now and then, which makes calls 404; list the live ones at
 // https://generativelanguage.googleapis.com/v1beta/models?key=...
-const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.6-flash';
+// The teacher's choice in the AI settings comes first, then GEMINI_MODEL, then this default.
+export const DEFAULT_MODEL = process.env.GEMINI_MODEL || 'gemini-3.6-flash';
 
 // Paid-tier list prices of the default model per 1M tokens, newest first.
 // Output includes the model's thinking tokens.
@@ -128,6 +130,7 @@ function describeError(err: any): string {
 /** One generateContent request with one key; every failure becomes a GeminiError. */
 async function requestGemini(
   apiKey: string,
+  model: string,
   tier: AiTier,
   body: string,
   usageType: string,
@@ -136,7 +139,7 @@ async function requestGemini(
   let response: Response;
   try {
     response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${apiKey}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -149,7 +152,7 @@ async function requestGemini(
       // Google goes on working on a request we stopped waiting for, and counts it.
       if (tier === 'FREE') await countFreeRequest();
       throw new GeminiError(
-        `Gemini API timed out after ${REQUEST_TIMEOUT_MS}ms (${usageType}, model ${GEMINI_MODEL}, ${tier} key)`,
+        `Gemini API timed out after ${REQUEST_TIMEOUT_MS}ms (${usageType}, model ${model}, ${tier} key)`,
         'timeout',
         true
       );
@@ -172,8 +175,8 @@ async function requestGemini(
     }
     if (response.status === 404) {
       throw new GeminiError(
-        `Gemini API error: 404 - the model "${GEMINI_MODEL}" is not available. ` +
-          `Set GEMINI_MODEL to a current model. (${detail})`,
+        `Gemini API error: 404 - the model "${model}" is not available. ` +
+          `Choose a current model in the AI settings (or set GEMINI_MODEL). (${detail})`,
         'config',
         false
       );
@@ -216,9 +219,11 @@ async function callGemini(
   systemPrompt: string,
   userMessage: string,
   usageType: string,
-  attachments: InlineAttachment[] = []
+  attachments: InlineAttachment[] = [],
+  loadedSettings?: AiSettings
 ): Promise<any> {
-  const { paidFallback } = await getAiSettings();
+  const { paidFallback, model: chosenModel } = loadedSettings ?? (await getAiSettings());
+  const model = chosenModel || DEFAULT_MODEL;
   const freeKey = freeApiKey();
   const paidKey = paidFallback === 'NEVER' ? undefined : paidApiKey();
   if (!freeKey && !paidKey) {
@@ -260,7 +265,7 @@ async function callGemini(
   let data: any;
   if (route !== 'paid') {
     try {
-      data = await requestGemini(freeKey!, 'FREE', body, usageType, elapsed);
+      data = await requestGemini(freeKey!, model, 'FREE', body, usageType, elapsed);
       tier = 'FREE';
       if (route === 'recheck') {
         await markFreeTierAvailable();
@@ -283,7 +288,7 @@ async function callGemini(
       }
     }
   }
-  if (data === undefined) data = await requestGemini(paidKey!, 'PAID', body, usageType, elapsed);
+  if (data === undefined) data = await requestGemini(paidKey!, model, 'PAID', body, usageType, elapsed);
 
   const candidate = data.candidates?.[0];
   const text = candidate?.content?.parts?.[0]?.text;
@@ -327,6 +332,11 @@ async function callGemini(
 const NO_LONG_DASHES = 'אל תשתמשי במקף ארוך (\u2014 או \u2013), רק במקף רגיל (-).';
 export const plainDashes = (text: string) => text.replace(/[\u2014\u2013]/g, '-');
 
+// Reviews are read by the student as a note from her (female) teacher.
+const REVIEW_TONE =
+  '\u05e0\u05e1\u05d7\u05d9 \u05d0\u05ea \u05d4\u05d4\u05e2\u05e8\u05d5\u05ea \u05db\u05de\u05d5\u05e8\u05d4 (\u05d0\u05d9\u05e9\u05d4) \u05e9\u05d1\u05d5\u05d3\u05e7\u05ea \u05e2\u05d1\u05d5\u05d3\u05d4 \u05e9\u05dc \u05ea\u05dc\u05de\u05d9\u05d3\u05d4 (\u05d0\u05d9\u05e9\u05d4): \u05e4\u05e0\u05d9 \u05d0\u05dc \u05d4\u05ea\u05dc\u05de\u05d9\u05d3\u05d4 \u05d1\u05dc\u05e9\u05d5\u05df \u05e0\u05e7\u05d1\u05d4 \u05d1\u05d2\u05d5\u05e3 \u05e9\u05e0\u05d9 ("\u05e9\u05d9\u05de\u05d9 \u05dc\u05d1", "\u05db\u05d3\u05d0\u05d9 \u05e9\u05ea\u05d5\u05e1\u05d9\u05e4\u05d9", "\u05e2\u05d1\u05d5\u05d3\u05d4 \u05d9\u05e4\u05d4"), ' +
+  '\u05d5\u05d0\u05dc \u05ea\u05e9\u05ea\u05de\u05e9\u05d9 \u05d1\u05e6\u05d5\u05e8\u05d5\u05ea \u05de\u05e9\u05d5\u05dc\u05d1\u05d5\u05ea \u05d0\u05d5 \u05d1\u05dc\u05e9\u05d5\u05df \u05d6\u05db\u05e8 \u05db\u05de\u05d5 "\u05e9\u05d9\u05dd/\u05d9 \u05dc\u05d1", "\u05e9\u05d9\u05dd \u05dc\u05d1", "\u05ea\u05d5\u05db\u05dc/\u05d9" \u05d0\u05d5 "\u05d0\u05ea/\u05d4".';
+
 /** Lesson material the teacher picked for a review to rely on: text read from the files, and files Gemini reads itself. */
 export interface ReviewReferences {
   text: string;
@@ -341,6 +351,7 @@ export async function reviewCode(
   references?: ReviewReferences
 ): Promise<AiReviewResult> {
   const hasReferences = Boolean(references?.text.trim() || references?.attachments.length);
+  const settings = await getAiSettings();
   const systemPrompt = `אתה מורה מקצועית שבודקת עבודות של תלמידות בקורס תכנות.
 עבודה יכולה להיות קוד, או עבודה כתובה (למשל פסאודו-קוד, ניתוח אלגוריתם ותשובות לשאלות פתוחות). זהי מה הוגש ובדקי לפי הסוג:
 - בקוד: נכונות, מבנה וקריאות.
@@ -355,9 +366,11 @@ export async function reviewCode(
 
 ההערות (code_review ו-verbal_review) מוצגות לתלמידה לפני שהמורה מאשרת את הציון, ולכן אסור שיופיע בהן ציון, מספר נקודות או ניחוש של הציון - הציון רק בשדה score.
 ${NO_LONG_DASHES}
+${REVIEW_TONE}
 
 ${aiInstructions ? `הנחיות ספציפיות למטלה זו (התלמידה לא רואה אותן; כשהן מפורטות יותר מתיאור המטלה, למשל תרגיל שלם שמוגש בחלקים, בדקי לפיהן):\n${aiInstructions}` : ''}
 ${hasReferences ? 'המורה צירפה קבצים מהשיעור שעליהם הבדיקה צריכה להתבסס - בדקי את העבודה לאורם.' : ''}
+${generalInstructionsSection(settings.generalInstructions)}
 
 החזירי JSON בלבד בפורמט:
 {"code_review": "...", "verbal_review": "...", "score": 85}`;
@@ -370,7 +383,7 @@ ${hasReferences ? 'המורה צירפה קבצים מהשיעור שעליהם 
     : '';
   const userMessage = `מטלה: ${assignmentTitle}${descriptionBlock}${referencesBlock}\n\nהעבודה שהוגשה:\n\`\`\`\n${code}\n\`\`\``;
 
-  const parsed = await callGemini(systemPrompt, userMessage, 'homework_review', references?.attachments ?? []);
+  const parsed = await callGemini(systemPrompt, userMessage, 'homework_review', references?.attachments ?? [], settings);
   return {
     codeReview: plainDashes(String(parsed.code_review || '')),
     verbalReview: plainDashes(String(parsed.verbal_review || '')),

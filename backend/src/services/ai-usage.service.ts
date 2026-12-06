@@ -8,6 +8,8 @@ import {
   nextFreeQuotaReset,
 } from './gemini-quota';
 import { getAiSettings } from './settings.service';
+import { DEFAULT_MODEL } from './gemini.service';
+import { MAX_AI_GENERAL_INSTRUCTIONS } from '../utils/ai-prompt';
 import type { AiPaidFallback } from '@prisma/client';
 
 export interface StorageUsage {
@@ -73,6 +75,16 @@ export interface GeminiQuotaStatus {
   freeExhaustedUntil: string | null;
 }
 
+/** The teacher's editable AI settings, beside what the server uses when she sets none. */
+export interface AiSettingsStatus {
+  /** The model id she chose; null = the server's default. */
+  model: string | null;
+  /** The model used while she chose none. */
+  defaultModel: string;
+  generalInstructions: string | null;
+  maxGeneralInstructions: number;
+}
+
 export interface AiUsageSummary {
   totalReviews: number;
   totalQuizzes: number;
@@ -83,6 +95,7 @@ export interface AiUsageSummary {
   free: TierUsage;
   paid: TierUsage;
   quota: GeminiQuotaStatus;
+  settings: AiSettingsStatus;
   byMonth: MonthBucket[];
 }
 
@@ -163,6 +176,12 @@ export async function getSummary(): Promise<AiUsageSummary> {
       freeDailyLimit: configuredDailyLimit() ?? learnedLimit,
       resetsAt: nextFreeQuotaReset(now).toISOString(),
       freeExhaustedUntil: exhaustedUntil?.toISOString() ?? null,
+    },
+    settings: {
+      model: settings.model,
+      defaultModel: DEFAULT_MODEL,
+      generalInstructions: settings.generalInstructions,
+      maxGeneralInstructions: MAX_AI_GENERAL_INSTRUCTIONS,
     },
     byMonth: order.map((key) => buckets.get(key)!),
   };
