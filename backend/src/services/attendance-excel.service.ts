@@ -6,14 +6,15 @@ import { addReportSheet, cellText, isValidEmail } from '../utils/excel';
 import { dayRangeWhere, type DayRange } from '../utils/date-range';
 import { MAX_NOTE, MAX_ROWS, MAX_TITLE, attendanceRate, dayKey, parseDay, utcDay } from './attendance-common';
 import { loadRoster, requireCourse } from './roster.service';
+import { pickLesson, unmatchedTopicError, type DatedLesson } from './attendance-lesson-match';
 
 const COLUMNS = [
-  { key: 'name', header: 'שם (רשות)', match: /^שם/, required: false, hint: 'רק לנוחות הקריאה - המערכת מזהה את התלמידה לפי המייל.' },
+  { key: 'name', header: 'שם (רשות)', match: /^שם(?!\s+(?:ה)?(?:שיעור|מפגש))/, required: false, hint: 'רק לנוחות הקריאה - המערכת מזהה את התלמידה לפי המייל.' },
   { key: 'email', header: 'מייל תלמידה (חובה)', match: /מייל|אימייל|email/i, required: true, hint: 'המייל שאיתו התלמידה רשומה לאתר.' },
   { key: 'date', header: 'תאריך (חובה)', match: /תאריך|date/i, required: true, hint: 'תאריך המפגש, למשל 15/10/2026.' },
   { key: 'status', header: 'סטטוס (חובה)', match: /סטטוס|status/i, required: true, hint: 'אחד מ: נוכחת / חסרה / חלקית (נוכחות חלקית - נחשבת חצי חיסור).' },
   { key: 'note', header: 'הערה (רשות)', match: /הערה|note/i, required: false, hint: 'הערה פנימית למורה - התלמידה לא רואה אותה.' },
-  { key: 'topic', header: 'נושא המפגש (רשות)', match: /נושא|topic/i, required: false, hint: 'צריך רק אם היו כמה מפגשים באותו תאריך, או כדי לתת שם למפגש חדש.' },
+  { key: 'topic', header: 'נושא המפגש (רשות)', match: /נושא|שיעור|מפגש|topic|lesson/i, required: false, hint: 'צריך רק אם יש כמה שיעורים או מפגשים באותו תאריך: נושא השיעור כפי שהוא באתר, או מספר השיעור (למשל 3). אפשר גם לתת שם למפגש חדש.' },
 ] as const;
 type ColumnKey = (typeof COLUMNS)[number]['key'];
 
@@ -63,7 +64,8 @@ export async function buildAttendanceTemplate(courseId: string): Promise<Buffer>
   for (const line of [
     'כל שורה = תלמידה אחת במפגש אחד. לכמה מפגשים - מעתיקים את רשימת התלמידות שוב עם תאריך אחר.',
     'שורה בלי תאריך ובלי סטטוס מדלגים עליה, כך שאפשר להשאיר תלמידות לא מסומנות.',
-    'המפגש נמצא לפי התאריך. אם אין עדיין מפגש בתאריך הזה - הוא נוצר, ומקושר לשיעור באתר שתאריכו זהה (אם יש כזה).',
+    'המפגש נמצא לפי התאריך. אם אין עדיין מפגש בתאריך הזה - הוא נוצר, ומקושר לשיעור באתר שתאריכו זהה. מפגש קיים שלא היה מקושר לשיעור מקושר אליו.',
+    'אם יש כמה שיעורים באותו תאריך - חובה למלא בעמודת "נושא המפגש" את נושא השיעור או את מספרו, אחרת השורה תידחה עם הסבר.',
     'ייבוא חוזר מעדכן את הסימון הקיים ולא יוצר כפילויות.',
   ]) help.addRow(['', '', line]);
 
@@ -148,6 +150,8 @@ export type AttendanceImportResult = {
   sessionsCreated: number;
   /** The meetings opened (or to be opened), as "15/10/2026" or "15/10/2026 (topic)". */
   newSessions: string[];
+  /** Existing meetings that were not tied to a lesson and now are (or will be), in the same format. */
+  linkedSessions: string[];
   errors: string[];
 };
 
@@ -161,6 +165,8 @@ function swappedDay(d: Date): Date | null {
   if (day === month || day > 12) return null;
   return utcDay(d.getUTCFullYear(), day, month);
 }
+
+type KnownSession = { id: string; day: string; title: string | null; lessonId: string | null; lessonTopic: string | null };
 
 const sameText = (a: string | null | undefined, b: string) => (a ?? '').trim().toLowerCase() === b.trim().toLowerCase();
 
@@ -225,49 +231,87 @@ export async function importAttendance(
 
   const roster = await loadRoster(courseId, course.groupId);
   const byEmail = new Map(roster.map((s) => [s.email.toLowerCase(), s]));
-  const [sessions, lessons] = await Promise.all([
+  const [sessions, allLessons] = await Promise.all([
     prisma.attendanceSession.findMany({
-      where: { courseId }, select: { id: true, date: true, title: true, lesson: { select: { topic: true } } },
+      where: { courseId }, select: { id: true, date: true, title: true, lessonId: true, lesson: { select: { topic: true } } },
     }),
-    prisma.lesson.findMany({ where: { courseId, lessonDate: { not: null } }, select: { id: true, topic: true, lessonDate: true } }),
+    prisma.lesson.findMany({
+      where: { courseId }, orderBy: [{ order: 'asc' }, { createdAt: 'asc' }], select: { id: true, topic: true, lessonDate: true },
+    }),
   ]);
-  const known = sessions.map((s) => ({ id: s.id, day: dayKey(s.date), title: s.title, lessonTopic: s.lesson?.topic ?? null }));
+  const lessons: DatedLesson[] = allLessons
+    .map((l, i) => ({ id: l.id, topic: l.topic, lessonDate: l.lessonDate as Date, number: i + 1 }))
+    .filter((l) => l.lessonDate);
+  const known: KnownSession[] = sessions.map((s) => ({
+    id: s.id, day: dayKey(s.date), title: s.title, lessonId: s.lessonId ?? null, lessonTopic: s.lesson?.topic ?? null,
+  }));
   const existing = new Map(
     (await prisma.attendanceRecord.findMany({
       where: { session: { courseId } }, select: { sessionId: true, studentId: true, status: true },
     })).map((r) => [`${r.sessionId}:${r.studentId}`, r.status])
   );
   // Days the course already meets on, before this file opens any.
-  const meetingDays = new Set([...known.map((s) => s.day), ...lessons.map((l) => dayKey(l.lessonDate!))]);
+  const meetingDays = new Set([...known.map((s) => s.day), ...lessons.map((l) => dayKey(l.lessonDate))]);
   const newSessions: string[] = [];
+  const linkedSessions: string[] = [];
+  const label = (day: Date, name: string | null) => (name ? `${showDay(day)} (${name})` : showDay(day));
 
+  async function createSession(day: Date, lesson: DatedLesson | null, topic: string | null): Promise<string> {
+    const title = lesson ? null : topic;
+    const id = dryRun
+      ? `new:${known.length}`
+      : (await prisma.attendanceSession.create({
+          data: { courseId, date: day, lessonId: lesson?.id ?? null, title },
+          select: { id: true },
+        })).id;
+    known.push({ id, day: dayKey(day), title, lessonId: lesson?.id ?? null, lessonTopic: lesson?.topic ?? null });
+    newSessions.push(label(day, lesson?.topic ?? topic));
+    return id;
+  }
+
+  /** Ties a meeting that had no lesson to the lesson of its day. */
+  async function linkSession(session: KnownSession, day: Date, lesson: DatedLesson): Promise<string> {
+    if (!dryRun) await prisma.attendanceSession.update({ where: { id: session.id }, data: { lessonId: lesson.id } });
+    session.lessonId = lesson.id;
+    session.lessonTopic = lesson.topic;
+    linkedSessions.push(label(day, lesson.topic));
+    return session.id;
+  }
+
+  /** The meeting a row belongs to: found by its date (and topic), tied to that day's lesson, or opened. */
   async function sessionFor(day: Date, topic: string | null): Promise<string | { error: string }> {
     const key = dayKey(day);
     const onDay = known.filter((s) => s.day === key);
+    const lessonsOnDay = lessons.filter((l) => dayKey(l.lessonDate) === key);
+    const pick = pickLesson(lessonsOnDay, topic);
+    if ('error' in pick) return pick;
+
+    if ('lesson' in pick) {
+      const { lesson } = pick;
+      const linked = onDay.find((s) => s.lessonId === lesson.id);
+      if (linked) return linked.id;
+      // A meeting with no lesson is the lesson's own when nothing says otherwise.
+      const adoptable = onDay.filter((s) => !s.lessonId && (
+        (!s.title && lessonsOnDay.length === 1) || (!!s.title && (sameText(s.title, lesson.topic) || (!!topic && sameText(s.title, topic))))
+      ));
+      if (adoptable.length === 1) return linkSession(adoptable[0], day, lesson);
+      if (adoptable.length > 1) return { error: 'יש כמה מפגשים בתאריך הזה שאינם מקושרים לשיעור - יש לאחד או למחוק אותם בעמוד הנוכחות' };
+      return createSession(day, lesson, topic);
+    }
+
     if (topic) {
       const hit = onDay.filter((s) => sameText(s.title, topic) || sameText(s.lessonTopic, topic));
       if (hit.length === 1) return hit[0].id;
       if (hit.length > 1) return { error: `יש כמה מפגשים בתאריך הזה בשם "${topic}"` };
+      // A topic that matches no lesson is a new class-only meeting, unless the day still has lessons without one.
+      const unused = lessonsOnDay.filter((l) => !onDay.some((s) => s.lessonId === l.id));
+      if (unused.length) return { error: unmatchedTopicError(topic, unused) };
     } else if (onDay.length === 1) {
       return onDay[0].id;
     } else if (onDay.length > 1) {
       return { error: 'יש כמה מפגשים בתאריך הזה - יש למלא את עמודת נושא המפגש כדי לבחור ביניהם' };
     }
-    const lessonsOnDay = lessons.filter((l) => dayKey(l.lessonDate!) === key);
-    if (!topic && lessonsOnDay.length > 1) {
-      return { error: 'יש כמה שיעורים בתאריך הזה - יש למלא את עמודת נושא המפגש (כמו נושא השיעור) כדי לקשר לשיעור הנכון' };
-    }
-    const lesson = topic ? lessonsOnDay.find((l) => sameText(l.topic, topic)) : lessonsOnDay.length === 1 ? lessonsOnDay[0] : undefined;
-    const id = dryRun
-      ? `new:${known.length}`
-      : (await prisma.attendanceSession.create({
-          data: { courseId, date: day, lessonId: lesson?.id ?? null, title: lesson ? null : topic },
-          select: { id: true },
-        })).id;
-    known.push({ id, day: key, title: lesson ? null : topic, lessonTopic: lesson?.topic ?? null });
-    const name = lesson?.topic ?? topic;
-    newSessions.push(name ? `${showDay(day)} (${name})` : showDay(day));
-    return id;
+    return createSession(day, null, topic);
   }
 
   let updated = 0, added = 0, unchanged = 0;
@@ -310,6 +354,6 @@ export async function importAttendance(
 
   return {
     dryRun, saved: updated + added + unchanged, updated, added, unchanged,
-    skipped, sessionsCreated: newSessions.length, newSessions, errors,
+    skipped, sessionsCreated: newSessions.length, newSessions, linkedSessions, errors,
   };
 }
