@@ -29,7 +29,7 @@ vi.mock('../../src/utils/storage', async (importOriginal) => ({
 const { confirmMock, discardMock } = vi.hoisted(() => ({ confirmMock: vi.fn(), discardMock: vi.fn() }));
 vi.mock('../../src/services/pending-uploads.service', () => ({ confirmUpload: confirmMock, discardPendingUpload: discardMock }));
 vi.mock('../../src/services/access.service', () => ({
-  assertCourseAccess: assertCourseAccessMock,
+  getCourseReach: assertCourseAccessMock,
 }));
 
 import { prisma } from '../../src/config/prisma';
@@ -61,7 +61,7 @@ beforeEach(() => {
 describe('courses.service.getCoursesForUser', () => {
   it('ADMIN gets all courses unfiltered', async () => {
     p.course.findMany.mockResolvedValue([
-      { id: 'c1', name: 'C1', group: { name: 'G' }, _count: { lessons: 3 } },
+      { id: 'c1', name: 'C1', groupId: 'g1', group: { name: 'G' }, _count: { lessons: 3 } },
     ]);
     const r = await getCoursesForUser('admin', 'ADMIN');
     expect(p.course.findMany).toHaveBeenCalledWith(expect.not.objectContaining({ where: expect.anything() }));
@@ -83,16 +83,31 @@ describe('courses.service.getCoursesForUser', () => {
     expect(p.course.findMany).toHaveBeenCalledWith(expect.objectContaining({
       where: {
         hidden: false,
-        OR: [{ groupId: { in: ['g1'] } }, { access: { some: { studentId: 's1' } } }],
+        OR: [
+          { groupId: { in: ['g1'] } },
+          { access: { some: { studentId: 's1' } } },
+          { lessons: { some: { hidden: false, lessonAccess: { some: { studentId: 's1' } } } } },
+        ],
       },
     }));
+  });
+
+  it('STUDENT with only a single-lesson grant sees the course with just the granted lessons counted', async () => {
+    p.user.findUnique.mockResolvedValue({ studentGroups: [{ groupId: 'g1' }] });
+    p.course.findMany.mockResolvedValue([
+      { id: 'own', name: 'Own', groupId: 'g1', group: { name: 'G' }, _count: { lessons: 5 }, access: [], lessons: [] },
+      { id: 'viaCourse', name: 'VC', groupId: 'g2', group: { name: 'G' }, _count: { lessons: 4 }, access: [{ studentId: 's1' }], lessons: [] },
+      { id: 'viaLesson', name: 'VL', groupId: 'g2', group: { name: 'G' }, _count: { lessons: 6 }, access: [], lessons: [{ id: 'l1' }] },
+    ]);
+    const r = await getCoursesForUser('s1', 'STUDENT');
+    expect(r.map((c) => c.lessonCount)).toEqual([5, 4, 1]);
   });
 
   it('STUDENT gets completedLessons counted per course', async () => {
     p.user.findUnique.mockResolvedValue({ studentGroups: [{ groupId: 'g1' }] });
     p.course.findMany.mockResolvedValue([
-      { id: 'c1', name: 'C1', group: { name: 'G' }, _count: { lessons: 3 } },
-      { id: 'c2', name: 'C2', group: { name: 'G' }, _count: { lessons: 2 } },
+      { id: 'c1', name: 'C1', groupId: 'g1', group: { name: 'G' }, _count: { lessons: 3 } },
+      { id: 'c2', name: 'C2', groupId: 'g1', group: { name: 'G' }, _count: { lessons: 2 } },
     ]);
     p.lessonProgress.findMany.mockResolvedValue([
       { lesson: { courseId: 'c1' } },
@@ -151,6 +166,22 @@ describe('courses.service.getCourseById', () => {
     const r = await getCourseById('c1', 's1', 'STUDENT');
     expect(r!.lessons).toHaveLength(1);
     expect(r!.lessons[0].id).toBe('l1');
+  });
+
+  it('STUDENT with a single-lesson grant gets every lesson listed but the others locked, and no course material', async () => {
+    p.course.findUnique.mockResolvedValue({
+      ...course(),
+      links: [{ id: 'k', label: 'x', url: 'u' }],
+      lessons: [
+        { id: 'l1', topic: 'A', lessonDate: null, hidden: false, order: 1 },
+        { id: 'l3', topic: 'C', lessonDate: null, hidden: false, order: 3 },
+      ],
+    });
+    assertCourseAccessMock.mockResolvedValue({ kind: 'lessons', lessonIds: new Set(['l3']) });
+    const r = await getCourseById('c1', 's1', 'STUDENT');
+    expect(r!.lessons.map((l: any) => [l.id, l.locked])).toEqual([['l1', true], ['l3', undefined]]);
+    expect(r!.links).toEqual([]);
+    expect(r!.files).toEqual([]);
   });
 
   it('throws 403 for a student without access', async () => {

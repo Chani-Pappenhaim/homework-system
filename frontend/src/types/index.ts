@@ -76,6 +76,8 @@ export interface LessonSummary {
   order: number;
   assignmentCount?: number;
   completed?: boolean;
+  /** Student view: the lesson is listed but outside her individual permission, so it cannot be opened. */
+  locked?: boolean;
   /** Teacher view only: how many students in the course's group finished this lesson. */
   completedCount?: number;
   groupStudentCount?: number;

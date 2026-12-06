@@ -3,7 +3,7 @@ import { AppError } from '../utils/errors';
 import { uploadBuffer, createUploadSignature, toFileDTO, destroyByUrl, isOwnUpload } from '../utils/storage';
 import { confirmUpload, discardPendingUpload } from './pending-uploads.service';
 import { releaseFileUrls, submissionFileUrls } from './file-refs.service';
-import { assertLessonAccess, assertCourseAccess } from './access.service';
+import { assertLessonAccess, getCourseReach } from './access.service';
 import { countPastDeadlines, upcomingDeadline } from '../utils/deadlines';
 import { AI_REFERENCE_FILES_INCLUDE, ASSIGNMENT_ORDER, assignmentForViewer, assignmentsVisibleTo } from '../utils/assignment-view';
 
@@ -19,9 +19,14 @@ function cleanGithubUrls(urls?: string[]): string[] | undefined {
 }
 
 export async function getLessons(courseId: string, userId: string, role: string) {
-  await assertCourseAccess(userId, role, courseId);
+  const reach = await getCourseReach(userId, role, courseId);
   const lessons = await prisma.lesson.findMany({
-    where: { courseId, ...(role !== 'ADMIN' && { hidden: false }) },
+    where: {
+      courseId,
+      ...(role !== 'ADMIN' && { hidden: false }),
+      // A student let into single lessons only lists those.
+      ...(reach?.kind === 'lessons' && { id: { in: [...reach.lessonIds] } }),
+    },
     include: { _count: { select: { assignments: { where: assignmentsVisibleTo(role) } } } },
     orderBy: [{ order: 'asc' }, { createdAt: 'asc' }],
   });

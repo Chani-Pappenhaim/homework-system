@@ -5,18 +5,19 @@ vi.mock('../../src/config/prisma', () => ({
     lesson: { findUnique: vi.fn() },
     course: { findUnique: vi.fn() },
     studentGroup: { findFirst: vi.fn() },
-    lessonAccess: { findUnique: vi.fn() },
+    lessonAccess: { findUnique: vi.fn(), findMany: vi.fn() },
     courseAccess: { findUnique: vi.fn() },
   },
 }));
 
 import { prisma } from '../../src/config/prisma';
-import { assertLessonAccess, assertCourseAccess } from '../../src/services/access.service';
+import { assertLessonAccess, assertCourseAccess, getCourseReach } from '../../src/services/access.service';
 
 const p = prisma as any;
 beforeEach(() => {
   vi.clearAllMocks();
   p.courseAccess.findUnique.mockResolvedValue(null);
+  p.lessonAccess.findMany.mockResolvedValue([]);
 });
 
 /** The thrown value carries a numeric `status` the error middleware reads. */
@@ -124,6 +125,46 @@ describe('course-access grants', () => {
   it('a course grant does not reveal a hidden course', async () => {
     p.course.findUnique.mockResolvedValue({ hidden: true, groupId: 'g1' });
     p.courseAccess.findUnique.mockResolvedValue({ studentId: 's1', courseId: 'c1' });
+    expect(await status(() => assertCourseAccess('s1', 'STUDENT', 'c1'))).toBe(403);
+  });
+});
+
+describe('getCourseReach', () => {
+  const outsideTheGroup = () => {
+    p.course.findUnique.mockResolvedValue({ hidden: false, groupId: 'g1' });
+    p.studentGroup.findFirst.mockResolvedValue(null);
+  };
+
+  it('is full for an ADMIN, a group member and a course grant holder', async () => {
+    expect(await getCourseReach('a', 'ADMIN', 'c1')).toEqual({ kind: 'full' });
+    p.course.findUnique.mockResolvedValue({ hidden: false, groupId: 'g1' });
+    p.studentGroup.findFirst.mockResolvedValue({ id: 'sg' });
+    expect(await getCourseReach('s1', 'STUDENT', 'c1')).toEqual({ kind: 'full' });
+    outsideTheGroup();
+    p.courseAccess.findUnique.mockResolvedValue({ studentId: 's1', courseId: 'c1' });
+    expect(await getCourseReach('s1', 'STUDENT', 'c1')).toEqual({ kind: 'full' });
+  });
+
+  it('is limited to the granted visible lessons for a single-lesson grant', async () => {
+    outsideTheGroup();
+    p.lessonAccess.findMany.mockResolvedValue([{ lessonId: 'l2' }]);
+    expect(await getCourseReach('s1', 'STUDENT', 'c1')).toEqual({ kind: 'lessons', lessonIds: new Set(['l2']) });
+    expect(p.lessonAccess.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { studentId: 's1', lesson: { courseId: 'c1', hidden: false } },
+    }));
+  });
+
+  it('throws 403 without any grant, and for a hidden course even with a lesson grant', async () => {
+    outsideTheGroup();
+    expect(await status(() => getCourseReach('s1', 'STUDENT', 'c1'))).toBe(403);
+    p.course.findUnique.mockResolvedValue({ hidden: true, groupId: 'g1' });
+    p.lessonAccess.findMany.mockResolvedValue([{ lessonId: 'l2' }]);
+    expect(await status(() => getCourseReach('s1', 'STUDENT', 'c1'))).toBe(403);
+  });
+
+  it('does not let a single-lesson grant pass the whole-course check', async () => {
+    outsideTheGroup();
+    p.lessonAccess.findMany.mockResolvedValue([{ lessonId: 'l2' }]);
     expect(await status(() => assertCourseAccess('s1', 'STUDENT', 'c1'))).toBe(403);
   });
 });
