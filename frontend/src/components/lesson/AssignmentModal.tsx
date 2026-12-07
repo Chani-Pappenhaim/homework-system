@@ -62,6 +62,7 @@ export function AssignmentModal({ lessonId, lessonDate, lessonFiles = [], value,
   const [deadline, setDeadline] = useState('');
   const [aiInstructions, setAiInstructions] = useState('');
   const [aiReviewEnabled, setAiReviewEnabled] = useState(true);
+  const [aiReviewTarget, setAiReviewTarget] = useState<'ALL' | 'GITHUB' | 'FILE'>('ALL');
   const [aiReviewLarge, setAiReviewLarge] = useState(false);
   const [aiGitFromTag, setAiGitFromTag] = useState('');
   const [aiGitToTag, setAiGitToTag] = useState('');
@@ -84,6 +85,7 @@ export function AssignmentModal({ lessonId, lessonDate, lessonFiles = [], value,
       setDeadline(value.deadline ? toLocalInput(value.deadline) : '');
       setAiInstructions(value.aiInstructions ?? '');
       setAiReviewEnabled(value.aiReviewEnabled ?? true);
+      setAiReviewTarget(value.aiReviewTarget ?? 'ALL');
       setAiReviewLarge(value.aiReviewLarge ?? false);
       setAiGitFromTag(value.aiGitFromTag ?? ''); setAiGitToTag(value.aiGitToTag ?? '');
       setAiReferenceFileIds(value.aiReferenceFileIds ?? []);
@@ -110,6 +112,7 @@ export function AssignmentModal({ lessonId, lessonDate, lessonFiles = [], value,
         deadline: deadline ? new Date(deadline).toISOString() : null,
         aiInstructions: aiInstructions.trim() ? aiInstructions : null,
         aiReviewEnabled,
+        aiReviewTarget: types.allowGithub && types.allowFile ? aiReviewTarget : 'ALL',
         aiReviewLarge,
         aiGitFromTag: aiGitFromTag.trim() || null,
         aiGitToTag: aiGitToTag.trim() || null,
@@ -208,6 +211,25 @@ export function AssignmentModal({ lessonId, lessonDate, lessonFiles = [], value,
                 placeholder="למשל: בדקי שיש שימוש ב-async/await, שהקוד מחולק לפונקציות, ושיש טיפול בשגיאות..."
               />
             </div>
+          )}
+          {aiReviewEnabled && types.allowGithub && types.allowFile && (
+            <fieldset className="space-y-1.5">
+              <legend className="text-sm font-medium text-ink">מה ה-AI בודק</legend>
+              <div className="flex flex-wrap gap-2">
+                {([['ALL', 'את כל מה שהוגש'], ['GITHUB', 'רק את קישור ה-GitHub'], ['FILE', 'רק את הקובץ']] as const).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-pressed={aiReviewTarget === key}
+                    onClick={() => setAiReviewTarget(key)}
+                    className={`rounded-input border px-3 py-1.5 text-sm ${aiReviewTarget === key ? 'border-clay bg-clay/10 font-semibold text-clay' : 'border-rule bg-sheet text-ink'}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <p className="text-xs text-ink-soft">חל על הגשה שיש בה גם קישור וגם קובץ. הציון האוטומטי של ההגשה לא מושפע מהבחירה.</p>
+            </fieldset>
           )}
           {aiReviewEnabled && (
             <CheckboxOption

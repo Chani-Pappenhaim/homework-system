@@ -116,6 +116,36 @@ describe('ai-review worker', () => {
 
   const errorData = () => p.submission.update.mock.calls.at(-1)[0].data;
 
+  it('reads only the file when the teacher limited the review to the file', async () => {
+    p.submission.findUnique.mockResolvedValue({
+      id: 's5', githubUrl: 'https://github.com/u/r', fileName: 'work.zip', fileUrl: 'https://c/work.zip',
+      assignment: { aiReferenceFiles: [], title: 'T', aiReviewTarget: 'FILE' }, student: {},
+    });
+    (codeExtraction.extractZipCode as any).mockReturnValue('zipped code');
+    (gemini.reviewCode as any).mockResolvedValue({ score: 70, codeReview: 'c', verbalReview: 'v' });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, arrayBuffer: async () => new ArrayBuffer(4) }));
+
+    await run('s5');
+
+    expect(codeExtraction.fetchGithubCode).not.toHaveBeenCalled();
+    expect(codeExtraction.extractZipCode).toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  it('reads only the repo when the teacher limited the review to the repo', async () => {
+    p.submission.findUnique.mockResolvedValue({
+      id: 's6', githubUrl: 'https://github.com/u/r', fileName: 'work.zip', fileUrl: 'https://c/work.zip',
+      assignment: { aiReferenceFiles: [], title: 'T', aiReviewTarget: 'GITHUB' }, student: {},
+    });
+    (codeExtraction.fetchGithubCode as any).mockResolvedValue('repo code');
+    (gemini.reviewCode as any).mockResolvedValue({ score: 70, codeReview: 'c', verbalReview: 'v' });
+
+    await run('s6');
+
+    expect(codeExtraction.fetchGithubCode).toHaveBeenCalled();
+    expect(codeExtraction.extractZipCode).not.toHaveBeenCalled();
+  });
+
   it('fails an unsupported submission at once, without retries, with a message the student can act on', async () => {
     p.submission.findUnique.mockResolvedValue({
       id: 's3', githubUrl: null, fileName: 'notes.txt', fileUrl: 'https://c/notes.txt',

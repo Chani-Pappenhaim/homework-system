@@ -962,7 +962,7 @@ describe('submissions.service.requestAiReview', () => {
     await requestAiReview('sub1', 's1');
     expect(p.submission.findUnique).toHaveBeenCalledWith({
       where: { id: 'sub1' },
-      include: { assignment: { select: { aiReviewEnabled: true } } },
+      include: { assignment: { select: { aiReviewEnabled: true, aiReviewTarget: true } } },
     });
     expect(aiQueueAdd).toHaveBeenCalledTimes(1);
   });

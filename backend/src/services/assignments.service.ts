@@ -58,7 +58,7 @@ function deadlineField(deadline: string | null | undefined) {
 // Fields a teacher may set on an assignment; anything else in the request body
 // (lessonId, id, counters) is ignored rather than written through.
 const EDITABLE_FIELDS = [
-  'allowedTypes', 'allowGithub', 'allowFile', 'requireBoth', 'requirements', 'aiInstructions', 'aiReviewEnabled', 'aiReviewLarge',
+  'allowedTypes', 'allowGithub', 'allowFile', 'requireBoth', 'requirements', 'aiInstructions', 'aiReviewEnabled', 'aiReviewLarge', 'aiReviewTarget',
   'aiGitFromTag', 'aiGitToTag', 'hidden', 'optional',
 ] as const;
 
@@ -90,6 +90,15 @@ function gitTagField(value: unknown): string | null {
   return tag;
 }
 
+const AI_REVIEW_TARGETS = ['ALL', 'GITHUB', 'FILE'] as const;
+
+function aiReviewTargetField(value: unknown): string {
+  if (typeof value !== 'string' || !(AI_REVIEW_TARGETS as readonly string[]).includes(value)) {
+    throw new AppError('Invalid AI review target', 'הבחירה של מה ה-AI בודק אינה תקינה', 400);
+  }
+  return value;
+}
+
 function editableFields(data: Record<string, unknown>) {
   const out: Record<string, unknown> = {};
   for (const key of EDITABLE_FIELDS) if (data[key] !== undefined) out[key] = data[key];
@@ -97,6 +106,7 @@ function editableFields(data: Record<string, unknown>) {
   if (typeof out.aiInstructions === 'string' && !out.aiInstructions.trim()) out.aiInstructions = null;
   for (const key of ['aiGitFromTag', 'aiGitToTag'] as const) if (key in out) out[key] = gitTagField(out[key]);
   for (const key of ['hidden', 'optional', 'requireBoth'] as const) if (key in out) out[key] = flagField(key, out[key]);
+  if ('aiReviewTarget' in out) out.aiReviewTarget = aiReviewTargetField(out.aiReviewTarget);
   if (out.aiGitFromTag && out.aiGitFromTag === out.aiGitToTag) {
     throw new AppError('Git tags are the same', 'תגית ההתחלה ותגית הסיום זהות - אין ביניהן שינויים לבדוק', 400);
   }
@@ -157,6 +167,7 @@ export async function createAssignment(lessonId: string, data: {
   aiInstructions?: string | null;
   aiReviewEnabled?: boolean;
   aiReviewLarge?: boolean;
+  aiReviewTarget?: string;
   aiGitFromTag?: string | null;
   aiGitToTag?: string | null;
   hidden?: boolean;
@@ -186,6 +197,7 @@ export async function updateAssignment(id: string, data: Partial<{
   aiInstructions: string | null;
   aiReviewEnabled: boolean;
   aiReviewLarge: boolean;
+  aiReviewTarget: string;
   aiGitFromTag: string | null;
   aiGitToTag: string | null;
   hidden: boolean;

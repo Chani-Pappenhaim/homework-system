@@ -11,17 +11,29 @@ function assertAiReviewEnabled(submission: { assignment?: { aiReviewEnabled: boo
   }
 }
 
+/** The parts of a submission the AI reads: the teacher may limit it to the repo or to the file. */
+function reviewedParts(submission: {
+  githubUrl: string | null; fileName: string | null; fileUrl: string | null;
+  assignment?: { aiReviewTarget: string } | null;
+}) {
+  const target = submission.assignment?.aiReviewTarget ?? 'ALL';
+  const fileRef = (submission.fileName || submission.fileUrl || '').toLowerCase();
+  return {
+    githubUrl: target === 'FILE' ? null : submission.githubUrl,
+    hasReviewableFile: target !== 'GITHUB' && (fileRef.endsWith('.zip') || fileRef.endsWith('.docx')),
+  };
+}
+
 export async function requestAiReview(submissionId: string, studentId: string) {
   const submission = await prisma.submission.findUnique({
     where: { id: submissionId },
-    include: { assignment: { select: { aiReviewEnabled: true } } },
+    include: { assignment: { select: { aiReviewEnabled: true, aiReviewTarget: true } } },
   });
   if (!submission) throw new AppError('Submission not found', 'ההגשה לא נמצאה', 404);
   if (submission.studentId !== studentId) throw new AppError('Forbidden', 'אין לך הרשאה לפעולה זו', 403);
   assertAiReviewEnabled(submission);
-  const fileRef = (submission.fileName || submission.fileUrl || '').toLowerCase();
-  const hasReviewableFile = fileRef.endsWith('.zip') || fileRef.endsWith('.docx');
-  if (!submission.githubUrl && !hasReviewableFile) {
+  const reviewed = reviewedParts(submission);
+  if (!reviewed.githubUrl && !reviewed.hasReviewableFile) {
     throw new AppError(
       'Submission must be a GitHub URL, a .zip file, or a .docx file to request AI review',
       'בדיקת AI זמינה רק להגשות GitHub, קובץ ZIP או קובץ Word (.docx)',
@@ -65,12 +77,12 @@ export async function requestAiReview(submissionId: string, studentId: string) {
 export async function rerunAiReview(submissionId: string) {
   const submission = await prisma.submission.findUnique({
     where: { id: submissionId },
-    include: { assignment: { select: { aiReviewEnabled: true } } },
+    include: { assignment: { select: { aiReviewEnabled: true, aiReviewTarget: true } } },
   });
   if (!submission) throw new AppError('Submission not found', 'ההגשה לא נמצאה', 404);
   assertAiReviewEnabled(submission);
-  const fileRef = (submission.fileName || submission.fileUrl || '').toLowerCase();
-  if (!submission.githubUrl && !fileRef.endsWith('.zip') && !fileRef.endsWith('.docx')) {
+  const reviewed = reviewedParts(submission);
+  if (!reviewed.githubUrl && !reviewed.hasReviewableFile) {
     throw new AppError(
       'Submission is not reviewable by AI',
       'בדיקת AI זמינה רק להגשות GitHub, קובץ ZIP או קובץ Word (.docx)',

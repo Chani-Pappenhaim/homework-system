@@ -128,6 +128,8 @@ export interface AssignmentDTO {
   aiInstructions?: string | null;
   /** Off for exercises the teacher never wants an AI to check. Absent means on. */
   aiReviewEnabled?: boolean;
+  /** What the AI reads when a submission holds both a repo link and a file. */
+  aiReviewTarget?: 'ALL' | 'GITHUB' | 'FILE';
   /** A large exercise: the AI review reads more and larger code files. */
   aiReviewLarge?: boolean;
   /** For exercises given in parts: the AI review reads the repo at aiGitToTag (latest commit when absent), with changes since aiGitFromTag. */

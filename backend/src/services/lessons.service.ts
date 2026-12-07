@@ -244,7 +244,7 @@ export async function copyLesson(lessonId: string, targetCourseId?: string) {
           title: a.title, description: a.description, deadline: upcomingDeadline(a.deadline),
           allowedTypes: a.allowedTypes, allowGithub: a.allowGithub, allowFile: a.allowFile, requireBoth: a.requireBoth,
           requirements: a.requirements ?? undefined, aiInstructions: a.aiInstructions,
-          aiReviewEnabled: a.aiReviewEnabled, aiReviewLarge: a.aiReviewLarge,
+          aiReviewEnabled: a.aiReviewEnabled, aiReviewLarge: a.aiReviewLarge, aiReviewTarget: a.aiReviewTarget,
           aiGitFromTag: a.aiGitFromTag, aiGitToTag: a.aiGitToTag,
           hidden: a.hidden, optional: a.optional, createdAt: new Date(copiedAt + i),
           ...(referenceIds.length ? { aiReferenceFiles: { connect: referenceIds.map((id) => ({ id })) } } : {}),

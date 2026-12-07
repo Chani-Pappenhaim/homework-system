@@ -239,6 +239,8 @@ model Assignment {
   // A large exercise (one that grows over several lessons): the review reads
   // more and larger code files. See LARGE_REVIEW_LIMITS.
   aiReviewLarge   Boolean   @default(false)
+  // What the AI reads when both a repo link and a file were submitted: ALL, GITHUB or FILE.
+  aiReviewTarget  String    @default("ALL")
   // An exercise given in parts, one per lesson: the review reads a GitHub repo
   // as it is at aiGitToTag (the latest commit when null), and the changes since
   // aiGitFromTag. Students see the names, since they create the tags.
