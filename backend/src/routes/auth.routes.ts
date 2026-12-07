@@ -5,7 +5,6 @@ import { verifyAccessTokenMiddleware } from '../middleware/auth';
 import { uploadAvatar } from '../middleware/upload';
 import { requireFile } from '../middleware/requireFile';
 import { sanitizeReturnPath } from '../utils/return-path';
-import { oauthLoginErrorCode } from '../utils/oauth-errors';
 import * as authController from '../controllers/auth.controller';
 
 const router = Router();
@@ -26,29 +25,20 @@ router.delete('/me/avatar', verifyAccessTokenMiddleware, authController.removeAv
 router.post('/verify-email', authRateLimit, authController.verifyEmail);
 router.post('/verify-email/resend', authRateLimit, verifyAccessTokenMiddleware, authController.resendVerification);
 
-// A rejected strategy (an email the teacher has not added, an unverified address, a provider
-// error) yields no user. Send the visitor back to the frontend login with a clear error code
-// instead of a silent bounce to a backend path that isn't a page, and log the reason.
+// A rejected strategy (an email the teacher has not added) yields no user. Send
+// the visitor back to the frontend login with a clear error instead of a silent
+// bounce to a backend path that isn't a page.
 function oauthCallbackHandler(strategy: 'github' | 'google') {
   return (req: Request, res: Response, next: NextFunction) => {
-    const toLogin = (code: string) => res.redirect(`${process.env.FRONTEND_URL}/login?error=${code}`);
-    passport.authenticate(strategy, { session: false }, (err: unknown, user?: unknown, info?: unknown) => {
-      if (err) {
-        console.error(`[oauth] ${strategy} sign-in failed:`, err);
-        return toLogin('oauth_failed');
-      }
+    passport.authenticate(strategy, { session: false }, (err: unknown, user?: unknown) => {
+      if (err) return next(err);
       if (!user) {
-        const code = oauthLoginErrorCode(info);
-        console.warn(`[oauth] ${strategy} sign-in refused: ${code}`, (info as { message?: string } | undefined)?.message ?? '');
-        return toLogin(code);
+        return res.redirect(`${process.env.FRONTEND_URL}/login?error=oauth_unregistered`);
       }
       // req.user is typed as the JWT payload elsewhere; the OAuth flow puts the
       // full user here instead, so oauthCallback reads it via `as any`.
       req.user = user as any;
-      return authController.oauthCallback(req, res).catch((e) => {
-        console.error(`[oauth] ${strategy} could not start the session:`, e);
-        toLogin('oauth_failed');
-      });
+      return authController.oauthCallback(req, res).catch(next);
     })(req, res, next);
   };
 }

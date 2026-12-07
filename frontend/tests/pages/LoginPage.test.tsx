@@ -174,16 +174,6 @@ describe('LoginPage', () => {
     }
   });
 
-  it.each([
-    ['oauth_email_unverified', /לא מאומתת/],
-    ['oauth_no_email', /לא התקבלה כתובת מייל/],
-    ['oauth_cancelled', /ההתחברות בוטלה/],
-    ['oauth_failed', /בגלל תקלה/],
-  ])('explains the %s failure of a Google sign-in', async (code, message) => {
-    renderWithProviders(<LoginPage />, { initialEntries: [`/login?error=${code}`] });
-    expect(await screen.findByText(message)).toBeInTheDocument();
-  });
-
   it('offers to email the teacher when the account is not registered', async () => {
     renderWithProviders(<LoginPage />, { initialEntries: ['/login?error=oauth_unregistered'] });
     const link = await screen.findByRole('link', { name: 'שליחת מייל למורה' });

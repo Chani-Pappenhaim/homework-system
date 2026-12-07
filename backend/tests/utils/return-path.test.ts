@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
 import { sanitizeReturnPath } from '../../src/utils/return-path';
-import { oauthLoginErrorCode } from '../../src/utils/oauth-errors';
 
 describe('sanitizeReturnPath', () => {
   it('keeps a path inside the site, with its query and hash', () => {
@@ -27,18 +26,5 @@ describe('sanitizeReturnPath', () => {
     expect(sanitizeReturnPath('/login?error=x')).toBeNull();
     expect(sanitizeReturnPath('/Auth/Callback/')).toBeNull();
     expect(sanitizeReturnPath('/login-help')).toBe('/login-help');
-  });
-});
-
-describe('oauthLoginErrorCode', () => {
-  it('maps each refusal reason to its own code', () => {
-    expect(oauthLoginErrorCode({ message: 'unregistered' })).toBe('oauth_unregistered');
-    expect(oauthLoginErrorCode({ message: 'no_email' })).toBe('oauth_no_email');
-    expect(oauthLoginErrorCode({ message: 'email_unverified' })).toBe('oauth_email_unverified');
-  });
-
-  it('treats a provider-side refusal (e.g. the user cancelled) as a cancellation, not as an unregistered account', () => {
-    expect(oauthLoginErrorCode({ message: 'The user denied access' })).toBe('oauth_cancelled');
-    expect(oauthLoginErrorCode(undefined)).toBe('oauth_cancelled');
   });
 });
