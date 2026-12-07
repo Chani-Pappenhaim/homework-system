@@ -1,10 +1,8 @@
 // Message for the error code the backend puts on the login page address after a refused
-// Google/GitHub sign-in (no registered user matches the provider address).
+// Google/GitHub sign-in. The wording is the same whatever the reason, so it never reveals
+// whether an address is registered.
 const MESSAGES: Record<string, string> = {
-  oauth_unregistered:
-    'החשבון הזה אינו רשום במערכת. פני למורה כדי שתוסיף אותך. ' +
-    'לניסיון עם חשבון Google אחר - לחצי שוב, ייפתח מסך בחירת חשבון. ' +
-    'לניסיון עם חשבון GitHub אחר, ייתכן שתצטרכי להתנתק מהחשבון הזה גם באתר GitHub עצמו.',
+  oauth_unregistered: 'ההתחברות עם החשבון הזה לא הצליחה. אנא פני למורה.',
 };
 
 /** The message for a login-page error code, or null for a code that is not an OAuth failure. */
