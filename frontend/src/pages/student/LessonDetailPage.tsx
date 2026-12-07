@@ -468,6 +468,7 @@ function AssignmentCard({ assignment: a, submission: sub, focused = false }: {
                 <p className="text-sage font-medium">הגשתך התקבלה בהצלחה ✓</p>
                 <p className="text-ink/70 text-xs">הוגש: {formatDateTime(sub.submittedAt)}</p>
                 <p className="text-ink/70 text-xs">אופן ההגשה: {submissionMethodLabel(sub)}</p>
+                {sub.submittedByTeacher && <p className="text-ink/70 text-xs">הוגש במקומך על ידי המורה</p>}
                 {sub.isLate && <Badge variant="warning">הוגש באיחור</Badge>}
                 {sub.notes && <div className="text-xs text-ink/70"><span>הערה:</span><MarkdownRenderer content={sub.notes} className="text-xs" /></div>}
                 {sub.grade && (

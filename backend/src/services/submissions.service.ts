@@ -184,9 +184,12 @@ async function writeSubmission(
   content: {
     fileUrl: string | null; fileName: string | null; githubUrl: string | null;
     notes: string | null; checklist: any; isLate: boolean; deadline: Date | null;
+    /** Only a teacher's own submission for the student can set it; any student submission clears it. */
+    submittedByTeacher?: boolean;
   },
 ) {
   const { fileUrl, fileName, githubUrl, notes, checklist, isLate, deadline } = content;
+  const submittedByTeacher = content.submittedByTeacher === true;
   // New content makes the AI review and teacher approval stale: the review is cleared and the
   // content score is unpublished. The review count is kept so resubmitting cannot refill the AI quota.
   // The teacher's permission to change a checked submission is consumed here.
@@ -195,7 +198,7 @@ async function writeSubmission(
     submission = await prisma.submission.update({
       where: { id: existing.id },
       data: {
-        fileUrl, fileName, githubUrl, notes, checklist, submittedAt: new Date(), isLate, changesAllowed: false,
+        fileUrl, fileName, githubUrl, notes, checklist, submittedAt: new Date(), isLate, submittedByTeacher, changesAllowed: false,
         aiStatus: 'none', aiScore: null, aiCodeReview: null, aiVerbalReview: null, aiApproved: false, aiError: null,
         aiOriginalScore: null, aiOriginalCodeReview: null, aiOriginalVerbalReview: null,
       },
@@ -205,7 +208,7 @@ async function writeSubmission(
     const carried = await prisma.aiReviewCarryover.findUnique({ where: key });
     submission = await prisma.submission.create({
       data: {
-        assignmentId, studentId, fileUrl, fileName, githubUrl, notes, checklist, isLate,
+        assignmentId, studentId, fileUrl, fileName, githubUrl, notes, checklist, isLate, submittedByTeacher,
         ...(carried ? { aiReviewCount: carried.aiReviewCount, aiExtraAllowed: carried.aiExtraAllowed } : {}),
       },
     });
@@ -229,6 +232,8 @@ type TeacherSubmitPayload = {
   repo?: string;
   file?: { buffer: Buffer; originalName: string; mimeType: string };
   isLate?: boolean;
+  /** Optional: show the student that the teacher submitted it for her. */
+  showToStudent?: boolean;
 };
 
 /**
@@ -278,7 +283,7 @@ export async function submitForStudent(assignmentId: string, studentId: string, 
       ? keepOtherPart({ fileUrl, fileName, githubUrl }, existing)
       : { fileUrl, fileName, githubUrl };
     const submission = await writeSubmission(assignmentId, studentId, existing, assignment, {
-      ...parts, notes: existing?.notes ?? null, checklist: undefined, isLate: payload.isLate === true,
+      ...parts, notes: existing?.notes ?? null, checklist: undefined, isLate: payload.isLate === true, submittedByTeacher: payload.showToStudent === true,
       deadline: assignment.deadline,
     });
     if (existing?.fileUrl && existing.fileUrl !== submission.fileUrl) await releaseFileUrls([existing.fileUrl]);
@@ -379,7 +384,7 @@ export async function getMySubmissions(studentId: string) {
         deleteBlockedReason: submissionDeleteBlock({ ...sub, grade }),
         assignmentId: assignment.id, assignmentTitle: assignment.title, optional: assignment.optional,
         lessonTopic: assignment.lesson.topic, courseName: assignment.lesson.course.name,
-        submittedAt: sub.submittedAt, isLate: sub.isLate, notes: sub.notes,
+        submittedAt: sub.submittedAt, isLate: sub.isLate, submittedByTeacher: sub.submittedByTeacher, notes: sub.notes,
         checklist: sub.checklist,
         githubUrl: sub.githubUrl, fileUrl: submissionFileLink(sub, studentId), fileName: sub.fileName,
         ...toStudentAiView(sub),

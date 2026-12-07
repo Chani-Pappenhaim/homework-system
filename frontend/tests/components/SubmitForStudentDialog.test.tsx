@@ -28,7 +28,7 @@ describe('SubmitForStudentDialog', () => {
     await userEvent.type(screen.getByPlaceholderText('https://github.com/user/repo'), 'hw1');
     await userEvent.click(screen.getByLabelText('לסמן כהגשה באיחור'));
     await userEvent.click(submit);
-    await waitFor(() => expect(submitForStudent).toHaveBeenCalledWith('a1', { studentId: 's1', isLate: true, repo: 'hw1' }));
+    await waitFor(() => expect(submitForStudent).toHaveBeenCalledWith('a1', { studentId: 's1', isLate: true, showToStudent: false, repo: 'hw1' }));
     await waitFor(() => expect(onSubmitted).toHaveBeenCalledWith('new'));
   });
 

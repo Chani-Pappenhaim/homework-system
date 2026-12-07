@@ -1176,6 +1176,12 @@ describe('submissions.service.submitForStudent', () => {
     expect(sub).toMatchObject({ githubUrl: 'https://github.com/other/proj', isLate: true });
   });
 
+  it('marks the submission as made by the teacher only when she chose to show it', async () => {
+    repoStatusMock.mockResolvedValue('exists');
+    expect(await submitForStudent('a1', 's1', { repo: 'hw1' })).toMatchObject({ submittedByTeacher: false });
+    expect(await submitForStudent('a1', 's1', { repo: 'hw1', showToStudent: true })).toMatchObject({ submittedByTeacher: true });
+  });
+
   it('uploads a file and replaces her earlier one, releasing the old file', async () => {
     p.submission.findUnique.mockResolvedValue({ id: 'old', aiStatus: 'done', fileUrl: 'https://old', notes: 'n' });
     uploadMock.mockResolvedValue({ url: 'https://new' });

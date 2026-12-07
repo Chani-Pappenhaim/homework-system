@@ -172,6 +172,7 @@ export async function submitForStudent(req: Request, res: Response) {
         : undefined,
       // A multipart form sends it as text.
       isLate: req.body.isLate === true || req.body.isLate === 'true',
+      showToStudent: req.body.showToStudent === true || req.body.showToStudent === 'true',
     });
     res.json({ success: true, data: { submission } });
   } catch (err: any) {

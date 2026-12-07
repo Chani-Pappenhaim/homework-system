@@ -319,6 +319,8 @@ export interface MySubmission {
   courseName: string;
   submittedAt: string;
   isLate: boolean;
+  /** The teacher submitted it for the student and chose to show that. */
+  submittedByTeacher?: boolean;
   notes?: string;
   githubUrl?: string;
   fileUrl?: string;

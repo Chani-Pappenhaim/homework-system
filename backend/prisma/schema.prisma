@@ -273,6 +273,7 @@ model Submission {
   checklist      Json? // student's filled copy of the assignment requirements
   submittedAt    DateTime   @default(now())
   isLate         Boolean    @default(false)
+  submittedByTeacher Boolean @default(false) // the teacher submitted it for the student and chose to show that
   aiStatus       String     @default("none")
   aiScore        Float?
   aiCodeReview   String?

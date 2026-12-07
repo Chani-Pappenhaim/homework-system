@@ -30,6 +30,7 @@ export function SubmitForStudentDialog({ assignmentId, open, onOpenChange, onSub
   const [repo, setRepo] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [isLate, setIsLate] = useState(false);
+  const [showToStudent, setShowToStudent] = useState(false);
   const [error, setError] = useState('');
 
   const { data, isLoading } = useQuery({
@@ -41,12 +42,12 @@ export function SubmitForStudentDialog({ assignmentId, open, onOpenChange, onSub
   const chosen = students.find((s) => s.id === studentId);
 
   function reset() {
-    setStudentId(''); setKind('github'); setRepo(''); setFile(null); setIsLate(false); setError('');
+    setStudentId(''); setKind('github'); setRepo(''); setFile(null); setIsLate(false); setShowToStudent(false); setError('');
   }
 
   const submit = useMutation({
     mutationFn: () => assignmentsApi.submitForStudent(assignmentId, {
-      studentId, isLate, ...(kind === 'github' ? { repo } : { file: file! }),
+      studentId, isLate, showToStudent, ...(kind === 'github' ? { repo } : { file: file! }),
     }),
     onMutate: () => setError(''),
     onSuccess: (res) => {
@@ -117,6 +118,10 @@ export function SubmitForStudentDialog({ assignmentId, open, onOpenChange, onSub
           <label className="flex items-center gap-2 text-sm text-ink">
             <input type="checkbox" className="accent-ink" checked={isLate} onChange={(e) => setIsLate(e.target.checked)} />
             לסמן כהגשה באיחור
+          </label>
+          <label className="flex items-center gap-2 text-sm text-ink">
+            <input type="checkbox" className="accent-ink" checked={showToStudent} onChange={(e) => setShowToStudent(e.target.checked)} />
+            להראות לתלמידה שההגשה הוגשה במקומה על ידי המורה
           </label>
           {error && <p className="text-xs text-coral">{error}</p>}
         </DialogBody>
