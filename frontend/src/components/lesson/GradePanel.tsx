@@ -104,12 +104,12 @@ export function GradePanel({ submission, assignment, onDirtyChange, onNext }: {
 
   const invalidateSubmissions = () => qc.invalidateQueries({ queryKey: ['submissions', assignment.id] });
 
-  // Whichever button publishes (or hides) the grade, the same state shows at once:
-  // the grade, and the AI review published with it, until the refetch brings the server's version.
-  const markPublished = (published: boolean, contentScore?: number | null) =>
+  // Whichever button publishes (or hides) the grade, the same grade state shows at once, until the
+  // refetch brings the server's version. Only approving the AI score also marks the AI review approved.
+  const markPublished = (published: boolean, contentScore?: number | null, withAi = false) =>
     setOverrides((prev) => ({
       ...prev,
-      ...(local.aiStatus === 'done' ? { aiApproved: published } : {}),
+      ...(withAi ? { aiApproved: true } : {}),
       grade: {
         ...(local.grade ?? {}),
         ...(contentScore !== undefined ? { contentScore } : {}),
@@ -167,7 +167,7 @@ export function GradePanel({ submission, assignment, onDirtyChange, onNext }: {
   const approveAiMutation = useMutation({
     mutationFn: () => submissionsApi.approveAi(local.id),
     onSuccess: () => {
-      markPublished(true);
+      markPublished(true, undefined, true);
       invalidateSubmissions();
     },
     onError: (err) => toast.error(getApiErrorMessage(err, 'אישור הציון נכשל')),

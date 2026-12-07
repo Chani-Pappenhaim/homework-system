@@ -50,16 +50,8 @@ describe('approveContentScore', () => {
     });
   });
 
-  it('publishes a finished AI review together with the grade', async () => {
+  it('does not publish the AI score; only approving the AI score does', async () => {
     p.submission.findUnique.mockResolvedValue({ ...submission(false), aiStatus: 'done', aiApproved: false });
-    await approveContentScore('s1', 't1');
-    expect(p.submission.update).toHaveBeenCalledWith({ where: { id: 's1' }, data: { aiApproved: true } });
-  });
-
-  it('leaves the AI flag alone when there is no finished AI review or it is published already', async () => {
-    p.submission.findUnique.mockResolvedValueOnce({ ...submission(false), aiStatus: 'none', aiApproved: false });
-    await approveContentScore('s1', 't1');
-    p.submission.findUnique.mockResolvedValueOnce({ ...submission(false), aiStatus: 'done', aiApproved: true });
     await approveContentScore('s1', 't1');
     expect(p.submission.update).not.toHaveBeenCalled();
   });
@@ -84,10 +76,10 @@ describe('unapproveContentScore', () => {
     expect(p.grade.updateMany).toHaveBeenCalledWith({ where: { submissionId: 's1' }, data: { contentApproved: false } });
   });
 
-  it('hides the published AI score with it', async () => {
+  it('leaves the AI score approval alone', async () => {
     p.grade.updateMany.mockResolvedValue({ count: 1 });
     await unapproveContentScore('s1');
-    expect(p.submission.updateMany).toHaveBeenCalledWith({ where: { id: 's1' }, data: { aiApproved: false } });
+    expect(p.submission.updateMany).not.toHaveBeenCalled();
   });
 
   it('reports a submission with no grade', async () => {

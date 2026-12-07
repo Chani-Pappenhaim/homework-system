@@ -116,8 +116,7 @@ export async function approveAiReview(submissionId: string, gradedById: string) 
 /**
  * Approves and publishes the content score to the student for ANY submission,
  * not just ones that went through AI review — sends a notification email.
- * A finished AI review is published with it, so approving from the grade form
- * and approving the AI score end in the same state.
+ * The AI score is published only by approveAiReview.
  */
 export async function approveContentScore(submissionId: string, gradedById?: string) {
   const submission = await prisma.submission.findUnique({
@@ -137,10 +136,6 @@ export async function approveContentScore(submissionId: string, gradedById?: str
     data: { contentApproved: true, ...(gradedById && { gradedById, gradedAt: new Date() }) },
   });
 
-  if (submission.aiStatus === 'done' && !submission.aiApproved) {
-    await prisma.submission.update({ where: { id: submissionId }, data: { aiApproved: true } });
-  }
-
   // Approving again (to save an edit) must not mail the student a second time.
   if (claimed.count > 0) {
     await enqueueStudentEmail('grade-approved', {
@@ -155,11 +150,10 @@ export async function approveContentScore(submissionId: string, gradedById?: str
   return grade;
 }
 
-/** Takes a published content score (and the AI score published with it) back to hidden from the student; the scores themselves stay. */
+/** Takes a published content score back to hidden from the student; the score itself stays. */
 export async function unapproveContentScore(submissionId: string) {
   const updated = await prisma.grade.updateMany({ where: { submissionId }, data: { contentApproved: false } });
   if (updated.count === 0) throw new AppError('Grade not found', 'אין ציון להסתרה', 404);
-  await prisma.submission.updateMany({ where: { id: submissionId }, data: { aiApproved: false } });
 }
 
 /** Best-effort bulk approve — submissions without a content score are skipped, not failed. */
