@@ -32,6 +32,8 @@ export async function runDeadlineCheck(): Promise<void> {
     const rows = await buildDeadlineReportRows(assignment);
 
     await emailQueue.add('deadline-report', {
+      lessonId: assignment.lessonId,
+      assignmentId: assignment.id,
       assignmentTitle: assignment.title,
       courseName: assignment.lesson.course.name,
       deadline: assignment.deadline,

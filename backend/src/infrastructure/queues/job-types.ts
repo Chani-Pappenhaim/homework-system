@@ -35,6 +35,9 @@ export interface EmailJobMap {
     replyContent: string;
   };
   'deadline-report': {
+    /** Where the submissions are on the site; without them the report carries no link. */
+    lessonId?: string;
+    assignmentId?: string;
     assignmentTitle: string;
     courseName: string;
     deadline?: string | Date | null;

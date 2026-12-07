@@ -41,6 +41,16 @@ describe('message emails', () => {
     expect(html).not.toContain('<img src=x>');
   });
 
+  it('links the deadline report to the assignment submissions on the site', () => {
+    process.env.FRONTEND_URL = 'https://site.example';
+    const html = deadlineReportHtml({
+      lessonId: 'l1', assignmentId: 'a1', assignmentTitle: 'מטלה', courseName: 'קורס', deadline: null, rows: [],
+    } as Parameters<typeof deadlineReportHtml>[0]);
+    expect(html).toContain('https://site.example/teacher/lessons/l1?assignmentId=a1&amp;section=submissions');
+    expect(deadlineReportHtml({ assignmentTitle: 'מטלה', courseName: 'קורס', deadline: null, rows: [] } as Parameters<typeof deadlineReportHtml>[0]))
+      .not.toContain('לצפייה בהגשות');
+  });
+
   it('does not touch tags that only start like a paragraph', () => {
     expect(wrapRtl('<pre>x</pre><p>y</p>')).toContain('<pre>x</pre><p dir="rtl">y</p>');
   });

@@ -149,12 +149,20 @@ export function deadlineReportHtml(data: EmailJobMap['deadline-report']): string
     })
     .join('');
 
+  const submissionsUrl = data.lessonId && data.assignmentId
+    ? `${process.env.FRONTEND_URL}/teacher/lessons/${data.lessonId}?assignmentId=${data.assignmentId}&section=submissions`
+    : null;
+  const submissionsLink = submissionsUrl
+    ? `<p><a href="${escapeHtml(submissionsUrl)}" style="color: #2563eb; font-weight: bold;">לצפייה בהגשות באתר</a></p>`
+    : '';
+
   return wrapRtl(`
     <h2 style="margin-bottom: 4px;">דוח הגשות - ${escapeHtml(data.assignmentTitle)}</h2>
     <p style="margin-top: 0; color: #555;">
       קורס: ${escapeHtml(data.courseName)} | מועד הגשה אחרון: ${formatDate(data.deadline)}
     </p>
     ${summary}
+    ${submissionsLink}
     <table style="border-collapse: collapse; width: 100%; max-width: 600px;">
       <thead>
         <tr style="background: #f3f4f6;">
