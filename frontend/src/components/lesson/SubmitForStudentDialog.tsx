@@ -121,7 +121,7 @@ export function SubmitForStudentDialog({ assignmentId, open, onOpenChange, onSub
           </label>
           <label className="flex items-center gap-2 text-sm text-ink">
             <input type="checkbox" className="accent-ink" checked={showToStudent} onChange={(e) => setShowToStudent(e.target.checked)} />
-            להראות לתלמידה שההגשה הוגשה במקומה על ידי המורה
+            לכתוב לתלמידה שההגשה הוגשה במקומה על ידי המורה
           </label>
           {error && <p className="text-xs text-coral">{error}</p>}
         </DialogBody>
