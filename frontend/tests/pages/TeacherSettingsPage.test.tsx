@@ -46,7 +46,7 @@ beforeEach(() => {
 });
 
 // Settings show a summary until "עריכה" is pressed; the cards, top to bottom: her name, site name, sender name, late penalty, quiet hours.
-const CARD = { name: 0, site: 1, sender: 2, late: 3, quiet: 4 } as const;
+const CARD = { site: 0, sender: 1, late: 2, quiet: 3, name: 0 } as const;
 async function startEditing(card: number) {
   const buttons = await screen.findAllByRole('button', { name: /עריכה/ });
   await userEvent.click(buttons[card]);
@@ -272,7 +272,7 @@ describe('Teacher settings - the site names', () => {
   });
 });
 
-describe('Teacher settings - her own name', () => {
+describe('Teacher settings - her own name, in the same card as the site names', () => {
   const updateMe = authApi.updateMe as unknown as ReturnType<typeof vi.fn>;
   const teacher = { id: 't1', name: 'עדי שלום', email: 'a@x.com', role: 'ADMIN' } as any;
 
@@ -284,12 +284,12 @@ describe('Teacher settings - her own name', () => {
     updateMe.mockResolvedValue({ data: { data: { user: { ...teacher, name: 'עדי כהן' } } } });
     renderPage();
     await startEditing(CARD.name);
-    const input = screen.getByLabelText('השם שלי');
+    const input = screen.getByLabelText('שם החשבון שלי');
     await userEvent.clear(input);
     await userEvent.type(input, '  עדי   כהן ');
     await userEvent.click(saveButton());
     await waitFor(() => expect(updateMe).toHaveBeenCalledWith({ name: 'עדי כהן' }));
-    expect(await screen.findByText('השם נשמר')).toBeInTheDocument();
+    expect(await screen.findByText('השמות נשמרו')).toBeInTheDocument();
     expect(useAuthStore.getState().user?.name).toBe('עדי כהן');
   });
 
@@ -297,7 +297,7 @@ describe('Teacher settings - her own name', () => {
     renderPage();
     await startEditing(CARD.name);
     expect(saveButton()).toBeDisabled();
-    await userEvent.clear(screen.getByLabelText('השם שלי'));
+    await userEvent.clear(screen.getByLabelText('שם החשבון שלי'));
     expect(saveButton()).toBeDisabled();
     expect(updateMe).not.toHaveBeenCalled();
   });
@@ -306,7 +306,7 @@ describe('Teacher settings - her own name', () => {
     updateMe.mockRejectedValue({ response: { data: { error: 'השם ארוך מדי' } } });
     renderPage();
     await startEditing(CARD.name);
-    await userEvent.type(screen.getByLabelText('השם שלי'), 'x');
+    await userEvent.type(screen.getByLabelText('שם החשבון שלי'), 'x');
     await userEvent.click(saveButton());
     expect(await screen.findByText('השם ארוך מדי')).toBeInTheDocument();
     expect(useAuthStore.getState().user?.name).toBe('עדי שלום');

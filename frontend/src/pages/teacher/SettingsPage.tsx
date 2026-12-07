@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useSyncedForm } from '@/hooks/useSyncedForm';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
-import { Camera, Clock, KeyRound, LogOut, Mail, Moon, Pencil, Save, Type, User } from 'lucide-react';
+import { Camera, Clock, KeyRound, LogOut, Mail, Moon, Pencil, Save, Type } from 'lucide-react';
 import { AvatarEditor } from '@/components/profile/AvatarEditor';
 import { messagesApi } from '@/api/messages.api';
 import { siteApi } from '@/api/site.api';
@@ -29,7 +29,6 @@ export default function SettingsPage() {
     <div className="space-y-5" dir="rtl">
       <PageHeader title="הגדרות" meta="לוח בקרה · הגדרות" />
       <ProfilePictureCard />
-      <TeacherNameCard />
       <SiteNameCard />
       <EmailSenderCard />
       <LatePenaltyCard />
@@ -85,67 +84,34 @@ function ProfilePictureCard() {
   );
 }
 
-/** The teacher's own name: the one shown beside her picture in the header and to students on her messages. */
-function TeacherNameCard() {
-  const toast = useToast();
-  const user = useAuthStore((st) => st.user);
-  const accessToken = useAuthStore((st) => st.accessToken);
-  const setAuth = useAuthStore((st) => st.setAuth);
-  const saved = user?.name ?? '';
-  const [name, setName] = useState(saved);
-  const [editing, setEditing] = useState(false);
-  const trimmed = name.replace(/\s+/g, ' ').trim();
-
-  const save = useMutation({
-    mutationFn: () => authApi.updateMe({ name: trimmed }),
-    onSuccess: (res) => {
-      if (accessToken) setAuth(res.data.data.user, accessToken);
-      toast.success('השם נשמר');
-      setEditing(false);
-    },
-    onError: (e) => toast.error(getApiErrorMessage(e, 'השמירה נכשלה')),
-  });
-
-  function startEditing() {
-    setName(saved);
-    setEditing(true);
-  }
-
-  return (
-    <SettingCard
-      icon={<User size={15} />}
-      title="השם שלי"
-      summary={<span className="font-semibold">{saved || '-'}</span>}
-      editing={editing}
-      onEdit={startEditing}
-    >
-      <p className="text-sm text-ink-soft">
-        השם שלך כמו שהוא מופיע בחשבון: בכותרת העמוד ובהודעות שהתלמידות מקבלות ממך. כדי לשנות את שורת המורה בכותרת האתר ובדף הכניסה - ראי "שם האתר". את שם השולח במיילים אפשר להגדיר בנפרד.
-      </p>
-      <Input label="השם שלי" value={name} maxLength={MAX_SENDER_NAME} onChange={(e) => setName(e.target.value)} />
-      <div className="flex gap-2">
-        <Button onClick={() => save.mutate()} loading={save.isPending} disabled={!trimmed || trimmed === saved}>
-          <Save size={14} /> שמירה
-        </Button>
-        <Button variant="outline" onClick={() => setEditing(false)}>ביטול</Button>
-      </div>
-    </SettingCard>
-  );
-}
-
 /** The names shown across the site: the brand and the teacher's line (e.g. after a surname change). */
 function SiteNameCard() {
   const toast = useToast();
   const saved = useSiteNames();
+  const user = useAuthStore((st) => st.user);
+  const accessToken = useAuthStore((st) => st.accessToken);
+  const setAuth = useAuthStore((st) => st.setAuth);
+  const savedAccountName = user?.name ?? '';
   const [brandName, setBrandName] = useState(saved.brandName);
   const [teacherName, setTeacherName] = useState(saved.teacherName);
+  const [accountName, setAccountName] = useState(savedAccountName);
   const [editing, setEditing] = useState(false);
+  const trimmedAccount = accountName.replace(/\s+/g, ' ').trim();
 
   const save = useMutation({
-    mutationFn: () => siteApi.update({ brandName, teacherName }),
-    onSuccess: (res) => {
-      setSiteNames(res.data.data);
-      toast.success('שם האתר נשמר');
+    mutationFn: async () => {
+      const site = brandName.trim() !== saved.brandName || teacherName.trim() !== saved.teacherName
+        ? (await siteApi.update({ brandName, teacherName })).data.data
+        : null;
+      const me = trimmedAccount && trimmedAccount !== savedAccountName
+        ? (await authApi.updateMe({ name: trimmedAccount })).data.data.user
+        : null;
+      return { site, me };
+    },
+    onSuccess: ({ site, me }) => {
+      if (site) setSiteNames(site);
+      if (me && accessToken) setAuth(me, accessToken);
+      toast.success('השמות נשמרו');
       setEditing(false);
     },
     onError: (e) => toast.error(getApiErrorMessage(e, 'השמירה נכשלה')),
@@ -154,27 +120,31 @@ function SiteNameCard() {
   function startEditing() {
     setBrandName(saved.brandName);
     setTeacherName(saved.teacherName);
+    setAccountName(savedAccountName);
     setEditing(true);
   }
 
   return (
     <SettingCard
       icon={<Type size={15} />}
-      title="שם האתר"
-      summary={<><span className="font-semibold">{saved.brandName}</span> · {saved.teacherName}</>}
+      title="שם האתר והמורה"
+      summary={<><span className="font-semibold">{saved.brandName}</span> · {saved.teacherName} · {savedAccountName || '-'}</>}
       editing={editing}
       onEdit={startEditing}
     >
       <p className="text-sm text-ink-soft">
-        השמות מופיעים בכותרת, בדף הכניסה, בכותרת הלשונית ובתחתית האתר. שדה ריק חוזר לברירת המחדל. שם השולח במיילים מתעדכן אוטומטית, אלא אם הגדרת לו שם משלו.
+        שם האתר ושורת המורה מופיעים בכותרת, בדף הכניסה, בכותרת הלשונית ובתחתית האתר. שם החשבון מופיע ליד התמונה שלך ובהודעות שהתלמידות מקבלות ממך. שדה ריק באתר או בשורת המורה חוזר לברירת המחדל. שם השולח במיילים מתעדכן אוטומטית, אלא אם הגדרת לו שם משלו.
       </p>
       <Input label="שם האתר" value={brandName} maxLength={MAX_SITE_NAME} onChange={(e) => setBrandName(e.target.value)} />
       <Input label="שורת המורה" value={teacherName} maxLength={MAX_SITE_NAME} onChange={(e) => setTeacherName(e.target.value)} />
+      <Input label="שם החשבון שלי" value={accountName} maxLength={MAX_SENDER_NAME} onChange={(e) => setAccountName(e.target.value)} />
       <div className="flex gap-2">
         <Button
           onClick={() => save.mutate()}
           loading={save.isPending}
-          disabled={brandName.trim() === saved.brandName && teacherName.trim() === saved.teacherName}
+          disabled={(!trimmedAccount && Boolean(savedAccountName)) || (
+            brandName.trim() === saved.brandName && teacherName.trim() === saved.teacherName && trimmedAccount === savedAccountName
+          )}
         >
           <Save size={14} /> שמירה
         </Button>

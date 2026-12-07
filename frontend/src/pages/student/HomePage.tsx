@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { Clock, TrendingUp, ArrowLeft } from 'lucide-react';
+import { Clock, TrendingUp, ArrowLeft, Download } from 'lucide-react';
 import { SearchField } from '@/components/ui/search-field';
 import { useQueryParam } from '@/hooks/useQueryParam';
 import useAuthStore from '@/store/authStore';
@@ -74,6 +74,13 @@ export default function StudentHomePage() {
                 {groupNames.length > 1 ? 'קבוצות: ' : 'קבוצה: '}{groupNames.join(', ')}
               </p>
             )}
+            <a
+              href="/student-guide.docx"
+              download="מדריך לתלמידה.docx"
+              className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-indigo hover:underline"
+            >
+              <Download size={13} /> הורדת מדריך לתלמידה
+            </a>
           </div>
           {courses.length > 0 && (
             <SearchField value={search} onChange={setSearch} placeholder="חיפוש קורס" className="bg-ground/60 sm:w-56" />
