@@ -6,7 +6,7 @@ import { addReportSheet, cellText, isValidEmail } from '../utils/excel';
 import { dayRangeWhere, type DayRange } from '../utils/date-range';
 import { MAX_NOTE, MAX_ROWS, MAX_TITLE, attendanceRate, dayKey, parseDay, utcDay } from './attendance-common';
 import { loadRoster, requireCourse } from './roster.service';
-import { pickLesson, unmatchedTopicError, type DatedLesson } from './attendance-lesson-match';
+import { pickLesson, type DatedLesson } from './attendance-lesson-match';
 
 const COLUMNS = [
   { key: 'name', header: 'שם (רשות)', match: /^שם(?!\s+(?:ה)?(?:שיעור|מפגש))/, required: false, hint: 'רק לנוחות הקריאה - המערכת מזהה את התלמידה לפי המייל.' },
@@ -152,8 +152,22 @@ export type AttendanceImportResult = {
   newSessions: string[];
   /** Existing meetings that were not tied to a lesson and now are (or will be), in the same format. */
   linkedSessions: string[];
+  /** Rows waiting for the teacher to say which lesson they belong to, or that they are a new meeting. */
+  questions: AttendanceQuestion[];
   errors: string[];
 };
+
+/** A row whose topic names no free lesson of its day: the teacher picks one of them, or a new meeting. */
+export type AttendanceQuestion = {
+  key: string;
+  day: string;
+  topic: string | null;
+  rows: number;
+  lessons: { id: string; label: string }[];
+};
+
+/** The answer to a question: a lesson id, or this for "not one of them - open a new meeting". */
+export const NEW_MEETING = 'new';
 
 const showDay = (d: Date) =>
   `${String(d.getUTCDate()).padStart(2, '0')}/${String(d.getUTCMonth() + 1).padStart(2, '0')}/${d.getUTCFullYear()}`;
@@ -176,7 +190,8 @@ const sameText = (a: string | null | undefined, b: string) => (a ?? '').trim().t
  * confirming; without it, the valid rows are saved and the rest are reported.
  */
 export async function importAttendance(
-  courseId: string, buffer: Buffer, { dryRun = false } = {}
+  courseId: string, buffer: Buffer,
+  { dryRun = false, choices = {} }: { dryRun?: boolean; choices?: Record<string, string> } = {}
 ): Promise<AttendanceImportResult> {
   const course = await requireCourse(courseId);
   const workbook = new ExcelJS.Workbook();
@@ -254,6 +269,7 @@ export async function importAttendance(
   const meetingDays = new Set([...known.map((s) => s.day), ...lessons.map((l) => dayKey(l.lessonDate))]);
   const newSessions: string[] = [];
   const linkedSessions: string[] = [];
+  const questions: AttendanceQuestion[] = [];
   const label = (day: Date, name: string | null) => (name ? `${showDay(day)} (${name})` : showDay(day));
 
   async function createSession(day: Date, lesson: DatedLesson | null, topic: string | null): Promise<string> {
@@ -278,34 +294,75 @@ export async function importAttendance(
     return session.id;
   }
 
+  type Pending = { pending: true };
+  const isPending = (a: unknown): a is Pending => typeof a === 'object' && a !== null && 'pending' in a;
+
+  /** Ties a row to one lesson: the meeting already tied to it, an untied one that fits, or a new one. */
+  async function sessionForLesson(
+    day: Date, lesson: DatedLesson, topic: string | null, onDay: KnownSession[], lessonsOnDay: DatedLesson[],
+  ): Promise<string | { error: string }> {
+    const linked = onDay.find((s) => s.lessonId === lesson.id);
+    if (linked) return linked.id;
+    // A meeting with no lesson is the lesson's own when nothing says otherwise.
+    const adoptable = onDay.filter((s) => !s.lessonId && (
+      (!s.title && lessonsOnDay.length === 1) || (!!s.title && (sameText(s.title, lesson.topic) || (!!topic && sameText(s.title, topic))))
+    ));
+    if (adoptable.length === 1) return linkSession(adoptable[0], day, lesson);
+    if (adoptable.length > 1) return { error: 'יש כמה מפגשים בתאריך הזה שאינם מקושרים לשיעור - יש לאחד או למחוק אותם בעמוד הנוכחות' };
+    return createSession(day, lesson, topic);
+  }
+
+  /**
+   * What the teacher answered for a row that names no free lesson: a lesson of the day, a new
+   * meeting, or nothing yet - then the question is listed once for all the rows it covers.
+   */
+  function answerFor(key: string, day: Date, topic: string | null, candidates: DatedLesson[]): DatedLesson | typeof NEW_MEETING | Pending {
+    const answer = choices[key];
+    if (answer === NEW_MEETING) return NEW_MEETING;
+    const chosen = candidates.find((l) => l.id === answer);
+    if (chosen) return chosen;
+    const asked = questions.find((q) => q.key === key);
+    if (asked) asked.rows++;
+    else {
+      questions.push({
+        key, day: showDay(day), topic, rows: 1,
+        lessons: candidates.map((l) => ({ id: l.id, label: `"${l.topic}" (שיעור ${l.number})` })),
+      });
+    }
+    return { pending: true };
+  }
+
   /** The meeting a row belongs to: found by its date (and topic), tied to that day's lesson, or opened. */
-  async function sessionFor(day: Date, topic: string | null): Promise<string | { error: string }> {
+  async function sessionFor(day: Date, topic: string | null): Promise<string | { error: string } | Pending> {
     const key = dayKey(day);
+    const questionKey = `${key}|${topic ?? ''}`;
     const onDay = known.filter((s) => s.day === key);
     const lessonsOnDay = lessons.filter((l) => dayKey(l.lessonDate) === key);
     const pick = pickLesson(lessonsOnDay, topic);
+
+    // No topic and several lessons that day: the teacher says which one this is.
+    if ('error' in pick && !topic && lessonsOnDay.length > 1) {
+      const answer = answerFor(questionKey, day, topic, lessonsOnDay);
+      if (answer === NEW_MEETING) return createSession(day, null, null);
+      if (isPending(answer)) return answer;
+      return sessionForLesson(day, answer, topic, onDay, lessonsOnDay);
+    }
     if ('error' in pick) return pick;
 
-    if ('lesson' in pick) {
-      const { lesson } = pick;
-      const linked = onDay.find((s) => s.lessonId === lesson.id);
-      if (linked) return linked.id;
-      // A meeting with no lesson is the lesson's own when nothing says otherwise.
-      const adoptable = onDay.filter((s) => !s.lessonId && (
-        (!s.title && lessonsOnDay.length === 1) || (!!s.title && (sameText(s.title, lesson.topic) || (!!topic && sameText(s.title, topic))))
-      ));
-      if (adoptable.length === 1) return linkSession(adoptable[0], day, lesson);
-      if (adoptable.length > 1) return { error: 'יש כמה מפגשים בתאריך הזה שאינם מקושרים לשיעור - יש לאחד או למחוק אותם בעמוד הנוכחות' };
-      return createSession(day, lesson, topic);
-    }
+    if ('lesson' in pick) return sessionForLesson(day, pick.lesson, topic, onDay, lessonsOnDay);
 
     if (topic) {
       const hit = onDay.filter((s) => sameText(s.title, topic) || sameText(s.lessonTopic, topic));
       if (hit.length === 1) return hit[0].id;
       if (hit.length > 1) return { error: `יש כמה מפגשים בתאריך הזה בשם "${topic}"` };
-      // A topic that matches no lesson is a new class-only meeting, unless the day still has lessons without one.
+      // A topic that matches no lesson is a new class-only meeting, unless the day still has lessons
+      // without one: then the teacher says whether it is one of them.
       const unused = lessonsOnDay.filter((l) => !onDay.some((s) => s.lessonId === l.id));
-      if (unused.length) return { error: unmatchedTopicError(topic, unused) };
+      if (unused.length) {
+        const answer = answerFor(questionKey, day, topic, unused);
+        if (isPending(answer)) return answer;
+        if (answer !== NEW_MEETING) return sessionForLesson(day, answer, topic, onDay, lessonsOnDay);
+      }
     } else if (onDay.length === 1) {
       return onDay[0].id;
     } else if (onDay.length > 1) {
@@ -331,7 +388,10 @@ export async function importAttendance(
       continue;
     }
     const sessionId = await sessionFor(r.day, r.topic);
-    if (typeof sessionId !== 'string') { errors.push(`שורה ${r.rowNumber}: ${sessionId.error}`); continue; }
+    if (typeof sessionId !== 'string') {
+      if ('error' in sessionId) errors.push(`שורה ${r.rowNumber}: ${sessionId.error}`);
+      continue;
+    }
     const key = `${sessionId}:${student.id}`;
     const before = existing.get(key);
     if (dryRun) {
@@ -354,6 +414,6 @@ export async function importAttendance(
 
   return {
     dryRun, saved: updated + added + unchanged, updated, added, unchanged,
-    skipped, sessionsCreated: newSessions.length, newSessions, linkedSessions, errors,
+    skipped, sessionsCreated: newSessions.length, newSessions, linkedSessions, questions, errors,
   };
 }

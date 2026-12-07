@@ -190,7 +190,7 @@ describe('buildAttendanceTemplate', () => {
     // Dina filled; Leah and Rachel were left blank and are skipped quietly.
     expect(result).toEqual({
       dryRun: false, saved: 1, updated: 0, added: 1, unchanged: 0,
-      skipped: 2, sessionsCreated: 1, newSessions: ['15/10/2026'], linkedSessions: [], errors: [],
+      skipped: 2, sessionsCreated: 1, newSessions: ['15/10/2026'], linkedSessions: [], questions: [], errors: [],
     });
   });
 });
@@ -198,7 +198,7 @@ describe('buildAttendanceTemplate', () => {
 describe('importAttendance', () => {
   const HEAD = ['מייל תלמידה (חובה)', 'תאריך (חובה)', 'סטטוס (חובה)', 'הערה (רשות)', 'נושא המפגש (רשות)'];
 
-  it('asks for a topic instead of opening an unlinked meeting when several lessons share the day', async () => {
+  it('asks which lesson a row without a topic belongs to when several lessons share the day', async () => {
     p.lesson.findMany.mockResolvedValue([
       { id: 'l1', topic: 'מערכים', lessonDate: new Date('2026-10-08T00:00:00Z') },
       { id: 'l2', topic: 'לולאות', lessonDate: new Date('2026-10-08T00:00:00Z') },
@@ -209,8 +209,9 @@ describe('importAttendance', () => {
       ['rachel@x.com', '08/10/2026', 'נוכחת', '', ''],
       ['leah@x.com', '08/10/2026', 'נוכחת', '', 'לולאות'],
     ]));
-    expect(result.errors).toHaveLength(1);
-    expect(result.errors[0]).toContain('כמה שיעורים בתאריך הזה');
+    expect(result.errors).toEqual([]);
+    expect(result.questions).toHaveLength(1);
+    expect(result.questions[0].lessons.map((l) => l.label)).toEqual(['"מערכים" (שיעור 1)', '"לולאות" (שיעור 2)']);
     expect(p.attendanceSession.create).toHaveBeenCalledTimes(1);
     expect(p.attendanceSession.create.mock.calls[0][0].data).toMatchObject({ lessonId: 'l2' });
   });
@@ -293,26 +294,41 @@ describe('importAttendance', () => {
       expect(p.attendanceSession.create.mock.calls[0][0].data).toMatchObject({ lessonId: 'l2', title: null });
     });
 
-    it('refuses a topic that matches none of the day lessons instead of opening an unlinked meeting', async () => {
+    it('asks about a topic that matches none of the day lessons instead of refusing or guessing', async () => {
       p.lesson.findMany.mockResolvedValue(twoLessons);
       const result = await importAttendance('c1', await sheetFrom([HEAD, ['rachel@x.com', '08/10/2026', 'נוכחת', '', 'משהו אחר']]));
       expect(p.attendanceSession.create).not.toHaveBeenCalled();
       expect(result.saved).toBe(0);
-      expect(result.errors[0]).toContain('לא תואם לאף שיעור');
-      expect(result.errors[0]).toContain('מערכים');
+      expect(result.errors).toEqual([]);
+      expect(result.questions).toHaveLength(1);
+      expect(result.questions[0]).toMatchObject({ day: '08/10/2026', topic: 'משהו אחר', rows: 1 });
+      expect(result.questions[0].lessons.map((l) => l.label).join()).toContain('מערכים');
     });
 
-    it('names the day lessons with their numbers when no topic is given', async () => {
+    it('ties the rows to the lesson the teacher chose', async () => {
       p.lesson.findMany.mockResolvedValue(twoLessons);
-      const result = await importAttendance('c1', await sheetFrom([HEAD, ['rachel@x.com', '08/10/2026', 'נוכחת', '', '']]));
-      expect(result.errors[0]).toContain('(שיעור 1)');
-      expect(result.errors[0]).toContain('(שיעור 2)');
+      p.attendanceSession.create.mockResolvedValue({ id: 's7' });
+      const result = await importAttendance('c1', await sheetFrom([HEAD, ['rachel@x.com', '08/10/2026', 'נוכחת', '', 'משהו אחר']]),
+        { choices: { '2026-10-08|משהו אחר': 'l2' } });
+      expect(result.questions).toEqual([]);
+      expect(result.saved).toBe(1);
+      expect(p.attendanceSession.create.mock.calls[0][0].data).toMatchObject({ lessonId: 'l2' });
+    });
+
+    it('opens a separate meeting when the teacher says the row is none of the lessons', async () => {
+      p.lesson.findMany.mockResolvedValue(twoLessons);
+      p.attendanceSession.create.mockResolvedValue({ id: 's8' });
+      const result = await importAttendance('c1', await sheetFrom([HEAD, ['rachel@x.com', '08/10/2026', 'נוכחת', '', 'משהו אחר']]),
+        { choices: { '2026-10-08|משהו אחר': 'new' } });
+      expect(result.questions).toEqual([]);
+      expect(result.saved).toBe(1);
+      expect(p.attendanceSession.create.mock.calls[0][0].data).toMatchObject({ lessonId: null, title: 'משהו אחר' });
     });
 
     it('does not take a lesson number from another date', async () => {
       p.lesson.findMany.mockResolvedValue([...twoLessons, { id: 'l3', topic: 'מצביעים', lessonDate: new Date('2026-10-15T00:00:00Z') }]);
       const result = await importAttendance('c1', await sheetFrom([HEAD, ['rachel@x.com', '08/10/2026', 'נוכחת', '', '3']]));
-      expect(result.errors).toHaveLength(1);
+      expect(result.questions).toHaveLength(1);
       expect(p.attendanceSession.create).not.toHaveBeenCalled();
     });
 

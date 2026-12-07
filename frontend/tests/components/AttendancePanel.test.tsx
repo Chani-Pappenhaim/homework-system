@@ -154,11 +154,31 @@ describe('AttendancePanel', () => {
     expect(within(dialog).getByText('03/12/2026 (מערכים)')).toBeInTheDocument();
     expect(within(dialog).getByText(/סטטוס לא מוכר/)).toBeInTheDocument();
     expect(api.importFile).toHaveBeenCalledTimes(1);
-    expect(api.importFile).toHaveBeenLastCalledWith('c1', file, true);
+    expect(api.importFile).toHaveBeenLastCalledWith('c1', file, true, {});
 
     await userEvent.click(within(dialog).getByRole('button', { name: 'קליטת 2 הסימונים התקינים' }));
     expect(await within(dialog).findByText('נשמרו 2 סימונים')).toBeInTheDocument();
-    expect(api.importFile).toHaveBeenLastCalledWith('c1', file);
+    expect(api.importFile).toHaveBeenLastCalledWith('c1', file, false, {});
+  });
+
+  it('asks which lesson a row belongs to and blocks the import until answered', async () => {
+    const question = { key: '2026-10-08|משהו', day: '08/10/2026', topic: 'משהו', rows: 2, lessons: [{ id: 'l1', label: 'מערכים' }, { id: 'l2', label: 'לולאות' }] };
+    const base = { dryRun: true, saved: 0, updated: 0, added: 0, unchanged: 0, skipped: 0, sessionsCreated: 0, newSessions: [], linkedSessions: [], errors: [] };
+    api.importFile
+      .mockResolvedValueOnce({ data: { data: { ...base, questions: [question] } } })
+      .mockResolvedValueOnce({ data: { data: { ...base, saved: 2, added: 2, questions: [] } } });
+    renderPanel();
+    await userEvent.click(await screen.findByRole('button', { name: /ייבוא מ-Excel/ }));
+    const dialog = await screen.findByRole('dialog');
+    const file = new File(['x'], 'נוכחות.xlsx');
+    await userEvent.upload(dialog.querySelector('input[type="file"]') as HTMLInputElement, file);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'העלה קובץ' }));
+
+    expect(await within(dialog).findByText(/לא ברור לאיזה שיעור/)).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: /קליטת/ })).toBeDisabled();
+    await userEvent.selectOptions(within(dialog).getByRole('combobox'), 'l1');
+    await waitFor(() => expect(api.importFile).toHaveBeenLastCalledWith('c1', file, true, { '2026-10-08|משהו': 'l1' }));
+    expect(await within(dialog).findByRole('button', { name: 'קליטת 2 סימונים' })).toBeEnabled();
   });
 
   it('offers to open meetings from the lessons when there are none yet', async () => {

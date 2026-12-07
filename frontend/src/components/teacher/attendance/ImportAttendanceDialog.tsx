@@ -9,6 +9,9 @@ import { useToast } from '@/components/ui/toast';
 import { getApiErrorMessage } from '@/lib/errors';
 import { downloadBlob, fileNameFrom } from '@/lib/utils';
 
+/** The answer meaning "none of these lessons - open a new meeting" (the server's own value). */
+const NEW_MEETING = 'new';
+
 /** The template's columns, in the same order and wording as the file itself. */
 const COLUMNS: { name: string; required: boolean; hint: string }[] = [
   { name: 'מייל תלמידה', required: true, hint: 'כך מזהים את התלמידה - חייב להיות של תלמידה בקורס' },
@@ -25,6 +28,8 @@ export function ImportAttendanceDialog({ courseId, onClose }: { courseId: string
   const [file, setFile] = useState<File | null>(null);
   // The check of the file (dryRun), then - once confirmed - what was saved.
   const [result, setResult] = useState<ImportResult | null>(null);
+  // The teacher's answers to "which lesson is this row?", by question key.
+  const [choices, setChoices] = useState<Record<string, string>>({});
 
   const template = useMutation({
     mutationFn: () => attendanceApi.downloadTemplate(courseId),
@@ -35,14 +40,14 @@ export function ImportAttendanceDialog({ courseId, onClose }: { courseId: string
   // The file is checked first, so the teacher sees what will change - and which
   // new meetings will open - before anything is saved.
   const check = useMutation({
-    mutationFn: (f: File) => attendanceApi.importFile(courseId, f, true),
-    onMutate: (f) => { setFile(f); setResult(null); },
+    mutationFn: ({ f, picked }: { f: File; picked: Record<string, string> }) => attendanceApi.importFile(courseId, f, true, picked),
+    onMutate: ({ f }) => setFile(f),
     onSuccess: (res) => setResult(res.data.data),
-    onError: (e) => { setFile(null); toast.error(getApiErrorMessage(e, 'בדיקת הקובץ נכשלה')); },
+    onError: (e) => { setFile(null); setResult(null); setChoices({}); toast.error(getApiErrorMessage(e, 'בדיקת הקובץ נכשלה')); },
   });
 
   const upload = useMutation({
-    mutationFn: () => attendanceApi.importFile(courseId, file!),
+    mutationFn: () => attendanceApi.importFile(courseId, file!, false, choices),
     onSuccess: (res) => {
       setResult(res.data.data);
       qc.invalidateQueries({ queryKey: ['attendance', courseId] });
@@ -53,7 +58,17 @@ export function ImportAttendanceDialog({ courseId, onClose }: { courseId: string
   function reset() {
     setFile(null);
     setResult(null);
+    setChoices({});
   }
+
+  function answer(key: string, value: string) {
+    const next = { ...choices, [key]: value };
+    setChoices(next);
+    check.mutate({ f: file!, picked: next });
+  }
+
+  const questions = result?.questions ?? [];
+  const unanswered = questions.length > 0;
 
   const dry = result?.dryRun ?? false;
 
@@ -85,6 +100,30 @@ export function ImportAttendanceDialog({ courseId, onClose }: { courseId: string
                   {result.skipped > 0 && <p className="text-ink-soft">{result.skipped} שורות ריקות {dry ? 'ידולגו' : 'דולגו'}</p>}
                 </div>
               </div>
+              {questions.length > 0 && (
+                <div className="space-y-2 rounded-lg border border-butter bg-butter/15 p-3 text-sm text-ink">
+                  <p className="flex items-center gap-1.5 font-semibold">
+                    <AlertTriangle size={15} /> לא ברור לאיזה שיעור שייכות שורות אלה
+                  </p>
+                  {questions.map((q) => (
+                    <div key={q.key} className="space-y-1">
+                      <p className="text-xs">
+                        {q.rows} שורות בתאריך {q.day}{q.topic ? <> עם הנושא "<span dir="auto">{q.topic}</span>"</> : ' ללא נושא'} - לא נמצא שיעור פנוי בנושא הזה. הקשרי לאחד השיעורים הקיימים, או פתחי מפגש חדש:
+                      </p>
+                      <select
+                        className="w-full rounded-md border border-rule bg-white px-2 py-1.5 text-sm"
+                        value={choices[q.key] ?? ''}
+                        disabled={check.isPending}
+                        onChange={(e) => e.target.value && answer(q.key, e.target.value)}
+                      >
+                        <option value="">בחרי…</option>
+                        {q.lessons.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
+                        <option value={NEW_MEETING}>לא לקשר - לפתוח מפגש חדש</option>
+                      </select>
+                    </div>
+                  ))}
+                </div>
+              )}
               {result.newSessions.length > 0 && (
                 <div className="rounded-lg border border-butter bg-butter/15 p-3 text-sm text-ink">
                   <p className="mb-1 flex items-center gap-1.5 font-semibold">
@@ -157,7 +196,7 @@ export function ImportAttendanceDialog({ courseId, onClose }: { courseId: string
 
               {check.isPending
                 ? <p className="py-6 text-center text-sm text-ink-soft">בודק את הקובץ…</p>
-                : <FileUpload accept=".xlsx" onFile={(f) => check.mutate(f)} label="גרור קובץ Excel לכאן או לחצי לבחירה" />}
+                : <FileUpload accept=".xlsx" onFile={(f) => check.mutate({ f, picked: {} })} label="גרור קובץ Excel לכאן או לחצי לבחירה" />}
             </>
           )}
         </DialogBody>
@@ -167,8 +206,8 @@ export function ImportAttendanceDialog({ courseId, onClose }: { courseId: string
               <Button variant="outline" onClick={reset} disabled={upload.isPending}>
                 {result.errors.length > 0 ? 'לא לקלוט - אתקן את הקובץ' : 'בחירת קובץ אחר'}
               </Button>
-              {result.saved > 0 && (
-                <Button onClick={() => upload.mutate()} loading={upload.isPending}>
+              {(result.saved > 0 || unanswered) && (
+                <Button onClick={() => upload.mutate()} loading={upload.isPending} disabled={unanswered || check.isPending}>
                   {result.errors.length > 0 ? `קליטת ${result.saved} הסימונים התקינים` : `קליטת ${result.saved} סימונים`}
                 </Button>
               )}

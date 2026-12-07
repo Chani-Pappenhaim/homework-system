@@ -27,8 +27,22 @@ export const createSessionsFromLessons = handle((req) => attendanceService.creat
 export const setExclusion = handle((req) =>
   attendanceService.setExclusion(param(req, 'id'), param(req, 'studentId'), Boolean(req.body?.excluded)));
 // ?dryRun=true only checks the file; the teacher then confirms the real import.
+/** The teacher's answers, sent as JSON next to the file: question key -> lesson id or "new". */
+function parseChoices(raw: unknown): Record<string, string> {
+  if (typeof raw !== 'string' || !raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    return Object.fromEntries(Object.entries(parsed).filter(([, v]) => typeof v === 'string')) as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
+
 export const importAttendance = handle((req) =>
-  attendanceService.importAttendance(param(req, 'id'), req.file!.buffer, { dryRun: req.query.dryRun === 'true' }));
+  attendanceService.importAttendance(param(req, 'id'), req.file!.buffer, {
+    dryRun: req.query.dryRun === 'true', choices: parseChoices(req.body?.choices),
+  }));
 
 export async function downloadTemplate(req: Request, res: Response) {
   try {

@@ -38,7 +38,18 @@ export interface CourseAttendanceDTO {
   sessions: AttendanceSessionDTO[];
 }
 
+/** A file row whose meeting cannot be told from its topic - the teacher picks a lesson or a new meeting. */
+export interface ImportQuestion {
+  key: string;
+  day: string;
+  topic: string | null;
+  rows: number;
+  lessons: { id: string; label: string }[];
+}
+
 export interface ImportResult {
+  /** Rows waiting for the teacher to pick a lesson. */
+  questions?: ImportQuestion[];
   /** True when the file was only checked and nothing was saved yet. */
   dryRun: boolean;
   /** Marks saved (or to be saved): updated + added + unchanged. */
@@ -113,9 +124,10 @@ export const attendanceApi = {
     api.get(`/courses/${courseId}/attendance/export`, { params: range, responseType: 'blob' }),
 
   /** With dryRun the server only checks the file; the teacher then confirms the real import. */
-  importFile: (courseId: string, file: File, dryRun = false) => {
+  importFile: (courseId: string, file: File, dryRun = false, choices: Record<string, string> = {}) => {
     const form = new FormData();
     form.append('file', file);
+    if (Object.keys(choices).length > 0) form.append('choices', JSON.stringify(choices));
     return api.post<Ok<ImportResult>>(`/courses/${courseId}/attendance/import${dryRun ? '?dryRun=true' : ''}`, form);
   },
 
