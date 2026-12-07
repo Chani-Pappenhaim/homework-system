@@ -88,30 +88,15 @@ function ProfilePictureCard() {
 function SiteNameCard() {
   const toast = useToast();
   const saved = useSiteNames();
-  const user = useAuthStore((st) => st.user);
-  const accessToken = useAuthStore((st) => st.accessToken);
-  const setAuth = useAuthStore((st) => st.setAuth);
-  const savedAccountName = user?.name ?? '';
   const [brandName, setBrandName] = useState(saved.brandName);
   const [teacherName, setTeacherName] = useState(saved.teacherName);
-  const [accountName, setAccountName] = useState(savedAccountName);
   const [editing, setEditing] = useState(false);
-  const trimmedAccount = accountName.replace(/\s+/g, ' ').trim();
 
   const save = useMutation({
-    mutationFn: async () => {
-      const site = brandName.trim() !== saved.brandName || teacherName.trim() !== saved.teacherName
-        ? (await siteApi.update({ brandName, teacherName })).data.data
-        : null;
-      const me = trimmedAccount && trimmedAccount !== savedAccountName
-        ? (await authApi.updateMe({ name: trimmedAccount })).data.data.user
-        : null;
-      return { site, me };
-    },
-    onSuccess: ({ site, me }) => {
-      if (site) setSiteNames(site);
-      if (me && accessToken) setAuth(me, accessToken);
-      toast.success('השמות נשמרו');
+    mutationFn: () => siteApi.update({ brandName, teacherName }),
+    onSuccess: (res) => {
+      setSiteNames(res.data.data);
+      toast.success('שם האתר נשמר');
       setEditing(false);
     },
     onError: (e) => toast.error(getApiErrorMessage(e, 'השמירה נכשלה')),
@@ -120,31 +105,27 @@ function SiteNameCard() {
   function startEditing() {
     setBrandName(saved.brandName);
     setTeacherName(saved.teacherName);
-    setAccountName(savedAccountName);
     setEditing(true);
   }
 
   return (
     <SettingCard
       icon={<Type size={15} />}
-      title="שם האתר והמורה"
-      summary={<><span className="font-semibold">{saved.brandName}</span> · {saved.teacherName} · {savedAccountName || '-'}</>}
+      title="שם האתר"
+      summary={<><span className="font-semibold">{saved.brandName}</span> · {saved.teacherName}</>}
       editing={editing}
       onEdit={startEditing}
     >
       <p className="text-sm text-ink-soft">
-        שם האתר ושורת המורה מופיעים בכותרת, בדף הכניסה, בכותרת הלשונית ובתחתית האתר. שם החשבון מופיע ליד התמונה שלך ובהודעות שהתלמידות מקבלות ממך. שדה ריק באתר או בשורת המורה חוזר לברירת המחדל. שם השולח במיילים מתעדכן אוטומטית, אלא אם הגדרת לו שם משלו.
+        השמות מופיעים בכותרת, בדף הכניסה, בכותרת הלשונית ובתחתית האתר. שדה ריק חוזר לברירת המחדל. שם השולח במיילים מתעדכן אוטומטית, אלא אם הגדרת לו שם משלו.
       </p>
       <Input label="שם האתר" value={brandName} maxLength={MAX_SITE_NAME} onChange={(e) => setBrandName(e.target.value)} />
       <Input label="שורת המורה" value={teacherName} maxLength={MAX_SITE_NAME} onChange={(e) => setTeacherName(e.target.value)} />
-      <Input label="שם החשבון שלי" value={accountName} maxLength={MAX_SENDER_NAME} onChange={(e) => setAccountName(e.target.value)} />
       <div className="flex gap-2">
         <Button
           onClick={() => save.mutate()}
           loading={save.isPending}
-          disabled={(!trimmedAccount && Boolean(savedAccountName)) || (
-            brandName.trim() === saved.brandName && teacherName.trim() === saved.teacherName && trimmedAccount === savedAccountName
-          )}
+          disabled={brandName.trim() === saved.brandName && teacherName.trim() === saved.teacherName}
         >
           <Save size={14} /> שמירה
         </Button>

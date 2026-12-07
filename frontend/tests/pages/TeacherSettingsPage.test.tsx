@@ -25,7 +25,7 @@ const getLatePolicy = gradesApi.latePolicy as unknown as ReturnType<typeof vi.fn
 const updateLatePolicy = gradesApi.updateLatePolicy as unknown as ReturnType<typeof vi.fn>;
 const latePolicyReply = (perDay: number, max: number) => ({ data: { success: true, data: { perDay, max } } });
 
-vi.mock('@/api/auth.api', () => ({ authApi: { logoutOthers: vi.fn(), changePassword: vi.fn(), updateMe: vi.fn() } }));
+vi.mock('@/api/auth.api', () => ({ authApi: { logoutOthers: vi.fn(), changePassword: vi.fn() } }));
 import { authApi } from '@/api/auth.api';
 import useAuthStore from '@/store/authStore';
 const logoutOthers = authApi.logoutOthers as unknown as ReturnType<typeof vi.fn>;
@@ -45,8 +45,8 @@ beforeEach(() => {
   setSiteNames(DEFAULT_SITE_NAMES);
 });
 
-// Settings show a summary until "עריכה" is pressed; the cards, top to bottom: her name, site name, sender name, late penalty, quiet hours.
-const CARD = { site: 0, sender: 1, late: 2, quiet: 3, name: 0 } as const;
+// Settings show a summary until "עריכה" is pressed; the cards, top to bottom: site name, sender name, late penalty, quiet hours.
+const CARD = { site: 0, sender: 1, late: 2, quiet: 3 } as const;
 async function startEditing(card: number) {
   const buttons = await screen.findAllByRole('button', { name: /עריכה/ });
   await userEvent.click(buttons[card]);
@@ -269,46 +269,5 @@ describe('Teacher settings - the site names', () => {
     renderPage();
     await startEditing(CARD.site);
     expect(saveButton()).toBeDisabled();
-  });
-});
-
-describe('Teacher settings - her own name, in the same card as the site names', () => {
-  const updateMe = authApi.updateMe as unknown as ReturnType<typeof vi.fn>;
-  const teacher = { id: 't1', name: 'עדי שלום', email: 'a@x.com', role: 'ADMIN' } as any;
-
-  beforeEach(() => {
-    useAuthStore.setState({ user: teacher, accessToken: 'tok' });
-  });
-
-  it('saves the new name and updates the signed-in user everywhere it is shown', async () => {
-    updateMe.mockResolvedValue({ data: { data: { user: { ...teacher, name: 'עדי כהן' } } } });
-    renderPage();
-    await startEditing(CARD.name);
-    const input = screen.getByLabelText('שם החשבון שלי');
-    await userEvent.clear(input);
-    await userEvent.type(input, '  עדי   כהן ');
-    await userEvent.click(saveButton());
-    await waitFor(() => expect(updateMe).toHaveBeenCalledWith({ name: 'עדי כהן' }));
-    expect(await screen.findByText('השמות נשמרו')).toBeInTheDocument();
-    expect(useAuthStore.getState().user?.name).toBe('עדי כהן');
-  });
-
-  it('does not allow saving an unchanged or empty name', async () => {
-    renderPage();
-    await startEditing(CARD.name);
-    expect(saveButton()).toBeDisabled();
-    await userEvent.clear(screen.getByLabelText('שם החשבון שלי'));
-    expect(saveButton()).toBeDisabled();
-    expect(updateMe).not.toHaveBeenCalled();
-  });
-
-  it('shows the server message when saving fails and keeps the old name', async () => {
-    updateMe.mockRejectedValue({ response: { data: { error: 'השם ארוך מדי' } } });
-    renderPage();
-    await startEditing(CARD.name);
-    await userEvent.type(screen.getByLabelText('שם החשבון שלי'), 'x');
-    await userEvent.click(saveButton());
-    expect(await screen.findByText('השם ארוך מדי')).toBeInTheDocument();
-    expect(useAuthStore.getState().user?.name).toBe('עדי שלום');
   });
 });
