@@ -156,3 +156,12 @@ describe('TeacherHomePage', () => {
     });
   });
 });
+
+describe('TeacherHomePage - the student guide', () => {
+  it('lets the teacher download the guide she sends to her students', () => {
+    renderWithProviders(<TeacherHomePage />);
+    const link = screen.getByRole('link', { name: /הורדת מדריך לתלמידה/ });
+    expect(link).toHaveAttribute('href', '/student-guide.docx');
+    expect(link).toHaveAttribute('download', 'מדריך לתלמידה.docx');
+  });
+});

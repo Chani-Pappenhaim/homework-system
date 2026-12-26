@@ -7,6 +7,7 @@ vi.mock('../../src/services/roster.service', () => ({ loadRoster: vi.fn() }));
 vi.mock('../../src/services/submissions-import.service', () => ({ assignmentWithCourse: vi.fn() }));
 vi.mock('../../src/services/grades.service', () => ({ gradeSubmission: vi.fn() }));
 vi.mock('../../src/services/submission-ai-review.service', () => ({ bulkApproveContentScore: vi.fn() }));
+vi.mock('../../src/services/student-notifications.service', () => ({ enqueueGradeUpdate: vi.fn() }));
 
 import ExcelJS from 'exceljs';
 import { prisma } from '../../src/config/prisma';
@@ -14,6 +15,7 @@ import { loadRoster } from '../../src/services/roster.service';
 import { assignmentWithCourse } from '../../src/services/submissions-import.service';
 import { gradeSubmission } from '../../src/services/grades.service';
 import { bulkApproveContentScore } from '../../src/services/submission-ai-review.service';
+import { enqueueGradeUpdate } from '../../src/services/student-notifications.service';
 import {
   planGradesImport, previewGradesImport, applyGradesImport, buildGradesTemplate, type GradingEntry,
 } from '../../src/services/grades-import.service';
@@ -151,6 +153,13 @@ describe('applyGradesImport', () => {
     );
     expect(result).toEqual({ updated: 2, unchanged: 0, empty: 0, published: 0 });
     expect(bulkApproveContentScore).not.toHaveBeenCalled();
+  });
+
+  it('emails the students whose feedback changed, and only them', async () => {
+    const file = await upload([['אורית', 'a@x.com', '', 100, 70, 'יפה'], ['בתיה', 'b@x.com', '', '', 95, '']]);
+    await applyGradesImport('asg', file, 'teacher1', false);
+    expect(enqueueGradeUpdate).toHaveBeenCalledTimes(1);
+    expect(enqueueGradeUpdate).toHaveBeenCalledWith('sub-a');
   });
 
   it('saves nothing when any row has a problem', async () => {

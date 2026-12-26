@@ -6,6 +6,7 @@ import { AppError } from '../utils/errors';
 import { dayRangeWhere, type DayRange } from '../utils/date-range';
 import { addReportSheet, israelClock } from '../utils/excel';
 import { AWAITING_REVIEW_WHERE, awaitingReview } from '../utils/grade-status';
+import { enqueueGradeUpdate } from './student-notifications.service';
 
 export type GradeInput = {
   submissionScore?: number | null; contentScore?: number | null;
@@ -61,6 +62,18 @@ export async function gradeSubmission(
     // Clearing the score takes the grade back to unpublished, so a new score is not shown at once.
     update: { ...fields, ...(fields.contentScore === null && { contentApproved: false }), gradedAt: new Date(), gradedById },
   });
+}
+
+/**
+ * The teacher grades one submission from the site. A changed, non-empty
+ * feedback is emailed to the student (see enqueueGradeUpdate), as she sees it
+ * on the site at once.
+ */
+export async function gradeAndNotify(submissionId: string, gradedById: string, data: GradeInput) {
+  const before = await prisma.grade.findUnique({ where: { submissionId }, select: { feedback: true } });
+  const grade = await gradeSubmission(submissionId, gradedById, data);
+  if (grade.feedback?.trim() && grade.feedback !== (before?.feedback ?? null)) await enqueueGradeUpdate(submissionId);
+  return grade;
 }
 
 /** The date range is of the submission day. */

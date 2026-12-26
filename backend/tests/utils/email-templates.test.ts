@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { teacherReplyHtml, studentMessageHtml, studentReplyHtml, deadlineReportHtml, wrapRtl } from '../../src/emails/email.templates';
+import { teacherReplyHtml, studentMessageHtml, studentReplyHtml, deadlineReportHtml, gradeUpdateHtml, wrapRtl } from '../../src/emails/email.templates';
 
 describe('message emails', () => {
   it('gives every paragraph and quote its own right-to-left direction', () => {
@@ -53,5 +53,14 @@ describe('message emails', () => {
 
   it('does not touch tags that only start like a paragraph', () => {
     expect(wrapRtl('<pre>x</pre><p>y</p>')).toContain('<pre>x</pre><p dir="rtl">y</p>');
+  });
+});
+
+describe('gradeUpdateHtml', () => {
+  it('quotes the feedback as plain text, right to left, and leaves out a score that was not published', () => {
+    const html = gradeUpdateHtml({ studentName: 'רחל', assignmentTitle: 'תרגיל', feedback: 'שורה 1\n<b>שורה 2</b>', contentScore: null });
+    expect(html).toContain('שורה 1<br>&lt;b&gt;שורה 2&lt;/b&gt;');
+    expect(html).not.toContain('ציון התוכן');
+    for (const tag of html.match(/<(p|blockquote)[\s>][^>]*>/g) ?? []) expect(tag).toContain('dir="rtl"');
   });
 });

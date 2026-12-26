@@ -2,14 +2,16 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../../src/config/prisma', () => ({
   prisma: {
-    grade: { upsert: vi.fn() },
+    grade: { upsert: vi.fn(), findUnique: vi.fn() },
     submission: { findMany: vi.fn(), findUnique: vi.fn() },
   },
 }));
+const { gradeUpdateMock } = vi.hoisted(() => ({ gradeUpdateMock: vi.fn() }));
+vi.mock('../../src/services/student-notifications.service', () => ({ enqueueGradeUpdate: gradeUpdateMock }));
 
 import ExcelJS from 'exceljs';
 import { prisma } from '../../src/config/prisma';
-import { gradeSubmission, getReport, getPendingGrades, exportReport } from '../../src/services/grades.service';
+import { gradeSubmission, gradeAndNotify, getReport, getPendingGrades, exportReport } from '../../src/services/grades.service';
 
 const p = prisma as any;
 beforeEach(() => vi.clearAllMocks());
@@ -190,5 +192,25 @@ describe('grades.service.exportReport', () => {
     expect(row.getCell(9).value).toBe('כן');
     expect(row.getCell(10).value).toBe(80);
     expect(row.getCell(11).value).toBe(72);
+  });
+});
+
+describe('grades.service.gradeAndNotify - feedback by email', () => {
+  beforeEach(() => p.submission.findUnique.mockResolvedValue({ id: 'sub1' }));
+
+  it('emails a changed feedback', async () => {
+    p.grade.findUnique.mockResolvedValue({ feedback: 'ישן' });
+    p.grade.upsert.mockResolvedValue({ feedback: 'חדש' });
+    await gradeAndNotify('sub1', 't1', { feedback: 'חדש' });
+    expect(gradeUpdateMock).toHaveBeenCalledWith('sub1');
+  });
+
+  it('emails nothing when only a score changed, or the feedback was cleared', async () => {
+    p.grade.findUnique.mockResolvedValue({ feedback: 'אותו משוב' });
+    p.grade.upsert.mockResolvedValue({ feedback: 'אותו משוב' });
+    await gradeAndNotify('sub1', 't1', { submissionScore: 90 });
+    p.grade.upsert.mockResolvedValue({ feedback: null });
+    await gradeAndNotify('sub1', 't1', { feedback: '' });
+    expect(gradeUpdateMock).not.toHaveBeenCalled();
   });
 });

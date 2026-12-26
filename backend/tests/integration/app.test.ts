@@ -36,6 +36,7 @@ vi.mock('../../src/services/submissions.service', () => ({
 }));
 vi.mock('../../src/services/grades.service', () => ({
   gradeSubmission: vi.fn(),
+  gradeAndNotify: vi.fn(),
   getReport: vi.fn(),
   exportReport: vi.fn(),
   getPendingGrades: vi.fn(),
@@ -386,18 +387,18 @@ describe('grades controller', () => {
       .set('Authorization', `Bearer ${studentToken}`)
       .send({ submissionScore: 90 });
     expect(res.status).toBe(403);
-    expect(gradesService.gradeSubmission).not.toHaveBeenCalled();
+    expect(gradesService.gradeAndNotify).not.toHaveBeenCalled();
   });
 
   it('POST /api/submissions/:id/grade succeeds for an admin', async () => {
-    (gradesService.gradeSubmission as any).mockResolvedValue({ id: 'gr1', submissionScore: 90, contentScore: 80 });
+    (gradesService.gradeAndNotify as any).mockResolvedValue({ id: 'gr1', submissionScore: 90, contentScore: 80 });
     const res = await request(app)
       .post('/api/submissions/sub1/grade')
       .set('Authorization', `Bearer ${adminToken}`)
       .send({ submissionScore: 90, contentScore: 80, feedback: 'great' });
     expect(res.status).toBe(200);
     expect(res.body.data.grade).toMatchObject({ id: 'gr1', submissionScore: 90, contentScore: 80 });
-    expect(gradesService.gradeSubmission).toHaveBeenCalledWith('sub1', 'admin1', { submissionScore: 90, contentScore: 80, feedback: 'great' });
+    expect(gradesService.gradeAndNotify).toHaveBeenCalledWith('sub1', 'admin1', { submissionScore: 90, contentScore: 80, feedback: 'great' });
   });
 
   it('GET /api/grades/pending returns the pending payload for an admin', async () => {

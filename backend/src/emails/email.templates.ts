@@ -118,6 +118,22 @@ export function gradeApprovedHtml(data: EmailJobMap['grade-approved']): string {
   );
 }
 
+/** The feedback and, once published, the content score of one submission. */
+export function gradeUpdateHtml(data: {
+  studentName: string; assignmentTitle: string; feedback: string | null; contentScore: number | null;
+}): string {
+  const systemUrl = `${process.env.FRONTEND_URL}/student/assignments`;
+  const score = data.contentScore != null
+    ? `<p>ציון התוכן שפורסם:</p><p style="font-size: 20px; font-weight: bold; color: #4f46e5;">${data.contentScore}</p>`
+    : '';
+  const feedback = data.feedback?.trim()
+    ? `<p><strong>המשוב של המורה:</strong></p>${quote(data.feedback, '#4f46e5', '#333')}`
+    : '';
+  return wrapRtl(
+    `<p>שלום ${escapeHtml(data.studentName)},</p><p>יש עדכון מהמורה על המטלה <strong>${escapeHtml(data.assignmentTitle)}</strong>:</p>${score}${feedback}<p><a href="${systemUrl}" style="color:#4f46e5;">צפי בהגשה במערכת</a></p>`
+  );
+}
+
 export function deadlineReportHtml(data: EmailJobMap['deadline-report']): string {
   const counts = { submitted: 0, late: 0, missing: 0 };
   for (const row of data.rows) counts[row.status]++;

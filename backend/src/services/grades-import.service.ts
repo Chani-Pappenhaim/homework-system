@@ -5,6 +5,7 @@ import { loadRoster } from './roster.service';
 import { assignmentWithCourse } from './submissions-import.service';
 import { gradeSubmission } from './grades.service';
 import { bulkApproveContentScore } from './submission-ai-review.service';
+import { enqueueGradeUpdate } from './student-notifications.service';
 
 const TRANSACTION_TIMEOUT_MS = 30_000;
 
@@ -138,6 +139,11 @@ export async function applyGradesImport(assignmentId: string, buffer: Buffer, gr
       await gradeSubmission(submissionId, gradedById, { submissionScore, contentScore, feedback }, tx);
     }
   }, { timeout: TRANSACTION_TIMEOUT_MS });
+
+  // A changed feedback is emailed, as when the teacher saves it on the site.
+  for (const { feedback, submissionId } of plan.updates) {
+    if (feedback?.trim()) await enqueueGradeUpdate(submissionId);
+  }
 
   const published = publish
     ? (await bulkApproveContentScore(plan.updates.filter((u) => u.publishable).map((u) => u.submissionId), gradedById)).approved

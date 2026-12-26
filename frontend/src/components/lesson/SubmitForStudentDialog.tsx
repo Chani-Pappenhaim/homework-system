@@ -12,12 +12,21 @@ import { cn } from '@/lib/utils';
 
 type Kind = 'github' | 'file';
 
+/** How the assignment is handed in: the teacher submits for a student by the same rules. */
+export interface SubmitRules {
+  allowGithub?: boolean;
+  allowFile?: boolean;
+  allowedTypes?: string[];
+}
+
 /**
  * The teacher submits the assignment for one student - work she handed in
- * another way. A GitHub link or a file, on time unless the teacher marks it late.
+ * another way. A repo of the student's own GitHub account or a file, as the
+ * assignment allows, on time unless the teacher marks it late.
  */
-export function SubmitForStudentDialog({ assignmentId, open, onOpenChange, onSubmitted }: {
+export function SubmitForStudentDialog({ assignmentId, rules = {}, open, onOpenChange, onSubmitted }: {
   assignmentId: string;
+  rules?: SubmitRules;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** The new submission, so the page can open it. */
@@ -26,7 +35,11 @@ export function SubmitForStudentDialog({ assignmentId, open, onOpenChange, onSub
   const qc = useQueryClient();
   const toast = useToast();
   const [studentId, setStudentId] = useState('');
-  const [kind, setKind] = useState<Kind>('github');
+  const allowGithub = rules.allowGithub ?? true;
+  const allowFile = rules.allowFile ?? true;
+  const allowedTypes = rules.allowedTypes ?? [];
+  const firstKind: Kind = allowGithub ? 'github' : 'file';
+  const [kind, setKind] = useState<Kind>(firstKind);
   const [repo, setRepo] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [isLate, setIsLate] = useState(false);
@@ -42,7 +55,7 @@ export function SubmitForStudentDialog({ assignmentId, open, onOpenChange, onSub
   const chosen = students.find((s) => s.id === studentId);
 
   function reset() {
-    setStudentId(''); setKind('github'); setRepo(''); setFile(null); setIsLate(false); setShowToStudent(false); setError('');
+    setStudentId(''); setKind(firstKind); setRepo(''); setFile(null); setIsLate(false); setShowToStudent(false); setError('');
   }
 
   const submit = useMutation({
@@ -93,10 +106,12 @@ export function SubmitForStudentDialog({ assignmentId, open, onOpenChange, onSub
             <p className="text-xs text-ink-soft">ההגשה החדשה תחליף את ההגשה הקיימת שלה.</p>
           )}
 
-          <div className="flex gap-2">
-            <button type="button" className={tab(kind === 'github')} onClick={() => setKind('github')}>קישור ל-GitHub</button>
-            <button type="button" className={tab(kind === 'file')} onClick={() => setKind('file')}>קובץ</button>
-          </div>
+          {allowGithub && allowFile && (
+            <div className="flex gap-2">
+              <button type="button" className={tab(kind === 'github')} onClick={() => setKind('github')}>קישור ל-GitHub</button>
+              <button type="button" className={tab(kind === 'file')} onClick={() => setKind('file')}>קובץ</button>
+            </div>
+          )}
           {kind === 'github' ? (
             <div className="space-y-1">
               <Input
@@ -106,11 +121,24 @@ export function SubmitForStudentDialog({ assignmentId, open, onOpenChange, onSub
                 onChange={(e) => setRepo(e.target.value)}
                 placeholder="https://github.com/user/repo"
               />
-              <p className="text-xs text-ink-soft">קישור מלא, owner/repo, או רק שם הריפו (מחשבון ה-GitHub של התלמידה)</p>
+              {chosen && !chosen.githubUsername ? (
+                <p className="text-xs text-coral">
+                  לתלמידה לא מוגדר שם משתמש GitHub. אפשר להוסיף אותו ב"עריכת פרטים" בדף התלמידה.
+                </p>
+              ) : (
+                <p className="text-xs text-ink-soft">
+                  שם הריפו, או קישור מלא, מחשבון ה-GitHub של התלמידה
+                  {chosen?.githubUsername && <> (<span dir="ltr">github.com/{chosen.githubUsername}</span>)</>}
+                </p>
+              )}
             </div>
           ) : (
             <>
-              <FileUpload onFile={setFile} />
+              <FileUpload
+                onFile={setFile}
+                accept={allowedTypes.length ? allowedTypes.map((t) => `.${t}`).join(',') : undefined}
+                label={allowedTypes.length ? `קבצים מורשים: ${allowedTypes.join(', ')}` : undefined}
+              />
               {file && <p className="text-xs text-ink-soft">נבחר: <span dir="ltr" className="font-medium text-ink">{file.name}</span></p>}
             </>
           )}

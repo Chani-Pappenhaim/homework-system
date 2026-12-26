@@ -452,3 +452,14 @@ describe('a message to a whole group', () => {
     expect(await screen.findByRole('button', { name: /שליחה/ })).toBeDisabled();
   });
 });
+
+describe('TeacherMessagesPage - an address made of digits', () => {
+  it('keeps the student address in an open thread left to right, so it is not shown back to front', async () => {
+    serve([row], { ...detail({ id: 'm1', unread: true }, [studentEntry('e1')]), student: { id: 's1', name: 'דנה', email: '0556741517@gmail.com' } });
+    renderWithProviders(<TeacherMessagesPage />);
+    await userEvent.click(await screen.findByText('שאלה מתלמידה'));
+    const address = await screen.findByText('0556741517@gmail.com');
+    expect(address.tagName).toBe('BDI');
+    expect(address).toHaveAttribute('dir', 'ltr');
+  });
+});

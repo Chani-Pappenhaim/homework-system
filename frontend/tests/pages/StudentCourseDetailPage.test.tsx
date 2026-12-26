@@ -54,3 +54,15 @@ describe('StudentCourseDetailPage', () => {
     expect(await screen.findByText('קורס לא נמצא')).toBeInTheDocument();
   });
 });
+
+describe('StudentCourseDetailPage - progress', () => {
+  it('counts only the lessons open to her when she was let into some of them', async () => {
+    getCourse.mockResolvedValue({ data: { data: { course: { ...course, lessons: [
+      { id: 'l1', topic: 'a', hidden: false, order: 0, completed: true },
+      { id: 'l2', topic: 'b', hidden: false, order: 1, completed: true },
+      ...Array.from({ length: 8 }, (_, i) => ({ id: `x${i}`, topic: `נעול ${i}`, hidden: false, order: i + 2, locked: true })),
+    ] } } } });
+    renderPage();
+    expect(await screen.findByText('2/2 · 100%')).toBeInTheDocument();
+  });
+});

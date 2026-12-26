@@ -67,6 +67,9 @@ export function AssignmentModal({ lessonId, lessonDate, lessonFiles = [], value,
   const [aiGitFromTag, setAiGitFromTag] = useState('');
   const [aiGitToTag, setAiGitToTag] = useState('');
   const [aiReferenceFileIds, setAiReferenceFileIds] = useState<string[]>([]);
+  // Each part opens only when its box is ticked; unticked, its saved values are cleared on save.
+  const [gitTagsOn, setGitTagsOn] = useState(false);
+  const [referenceFilesOn, setReferenceFilesOn] = useState(false);
   const [types, setTypes] = useState<SubmissionTypes>({ allowGithub: true, allowFile: true, requireBoth: false, allowedTypes: [] });
   const [hidden, setHidden] = useState(false);
   const [optional, setOptional] = useState(false);
@@ -78,6 +81,7 @@ export function AssignmentModal({ lessonId, lessonDate, lessonFiles = [], value,
       setAiReviewLarge(false);
       setAiGitFromTag(''); setAiGitToTag('');
       setAiReferenceFileIds([]);
+      setGitTagsOn(false); setReferenceFilesOn(false);
       setTypes({ allowGithub: true, allowFile: true, requireBoth: false, allowedTypes: [] });
       setHidden(false); setOptional(false);
     } else if (value) {
@@ -89,6 +93,8 @@ export function AssignmentModal({ lessonId, lessonDate, lessonFiles = [], value,
       setAiReviewLarge(value.aiReviewLarge ?? false);
       setAiGitFromTag(value.aiGitFromTag ?? ''); setAiGitToTag(value.aiGitToTag ?? '');
       setAiReferenceFileIds(value.aiReferenceFileIds ?? []);
+      setGitTagsOn(Boolean(value.aiGitFromTag || value.aiGitToTag));
+      setReferenceFilesOn(Boolean(value.aiReferenceFileIds?.length));
       setTypes({ allowGithub: value.allowGithub ?? true, allowFile: value.allowFile ?? true, requireBoth: value.requireBoth ?? false, allowedTypes: value.allowedTypes ?? [] });
       setHidden(value.hidden ?? false); setOptional(value.optional ?? false);
     }
@@ -98,8 +104,9 @@ export function AssignmentModal({ lessonId, lessonDate, lessonFiles = [], value,
   // existing assignment already had is kept as it is, even after it passed.
   const savedDeadline = value && value !== 'new' && value.deadline ? toLocalInput(value.deadline) : '';
   const deadlineInPast = Boolean(deadline) && deadline !== savedDeadline && new Date(deadline) < new Date();
-  const fromTagError = gitTagError(aiGitFromTag);
-  const toTagError = gitTagError(aiGitToTag)
+  const tagsActive = gitTagsOn && types.allowGithub;
+  const fromTagError = tagsActive ? gitTagError(aiGitFromTag) : undefined;
+  const toTagError = !tagsActive ? undefined : gitTagError(aiGitToTag)
     ?? (aiGitToTag.trim() && aiGitToTag.trim() === aiGitFromTag.trim() ? 'תגית הסיום זהה לתגית ההתחלה' : undefined);
 
   const saveMutation = useMutation({
@@ -114,10 +121,12 @@ export function AssignmentModal({ lessonId, lessonDate, lessonFiles = [], value,
         aiReviewEnabled,
         aiReviewTarget: types.allowGithub && types.allowFile ? aiReviewTarget : 'ALL',
         aiReviewLarge,
-        aiGitFromTag: aiGitFromTag.trim() || null,
-        aiGitToTag: aiGitToTag.trim() || null,
+        aiGitFromTag: tagsActive ? aiGitFromTag.trim() || null : null,
+        aiGitToTag: tagsActive ? aiGitToTag.trim() || null : null,
         // Only files still in the lesson: one deleted since is no longer a choice.
-        aiReferenceFileIds: aiReferenceFileIds.filter((id) => lessonFiles.some((f) => f.id === id)),
+        aiReferenceFileIds: referenceFilesOn
+          ? aiReferenceFileIds.filter((id) => lessonFiles.some((f) => f.id === id))
+          : [],
         hidden,
         optional,
         ...types,
@@ -193,6 +202,34 @@ export function AssignmentModal({ lessonId, lessonDate, lessonFiles = [], value,
             hint="המטלה לא תופיע לתלמידות ואי אפשר להגיש אותה, עד שתבטלי את ההסתרה"
           />
           <SubmissionTypePicker value={types} onChange={setTypes} />
+          {types.allowGithub && (
+            <CheckboxOption
+              checked={gitTagsOn}
+              onChange={setGitTagsOn}
+              label="תרגיל בהמשכים - תגיות git"
+              hint="התלמידות רואות את שמות התגיות ויוצרות אותן בריפו. בכל הגשה נבדק שהתגיות קיימות; תגית חסרה לא חוסמת את ההגשה, והתלמידה מקבלת התראה. בבדיקת AI הקוד נקרא כפי שהוא בתגית הסיום, יחד עם השינויים מאז תגית ההתחלה."
+            />
+          )}
+          {tagsActive && (
+            <div className="grid grid-cols-2 gap-2 pr-6">
+              <Input
+                label="תגית התחלה (רשות)"
+                dir="ltr"
+                value={aiGitFromTag}
+                onChange={(e) => setAiGitFromTag(e.target.value)}
+                placeholder="lesson1"
+                error={fromTagError}
+              />
+              <Input
+                label="תגית סיום"
+                dir="ltr"
+                value={aiGitToTag}
+                onChange={(e) => setAiGitToTag(e.target.value)}
+                placeholder="lesson3"
+                error={toTagError}
+              />
+            </div>
+          )}
           <CheckboxOption
             checked={aiReviewEnabled}
             onChange={setAiReviewEnabled}
@@ -239,35 +276,17 @@ export function AssignmentModal({ lessonId, lessonDate, lessonFiles = [], value,
               hint="לפרויקט עם הרבה קבצי קוד או קבצים ארוכים. ה-AI יקרא עד 50 קבצים באורך עד 12,000 תווים כל אחד (במקום 20 קבצים עד 5,000 תווים). במסלול החינמי זו עדיין בקשה אחת; במסלול בתשלום הבדיקה עולה יותר."
             />
           )}
-          {aiReviewEnabled && types.allowGithub && (
-            <fieldset className="space-y-2">
-              <legend className="text-sm font-medium text-ink">תרגיל בהמשכים - תגיות git (אופציונלי)</legend>
-              <p className="text-xs text-ink-soft">
-                להגשות GitHub בלבד. ה-AI יקרא את הקוד כפי שהוא בתגית הסיום (בלי תגית - את הקוד העדכני), ויקבל גם את
-                השינויים מאז תגית ההתחלה. התלמידות רואות את שמות התגיות, וצריכות ליצור אותן בריפו ולדחוף ל-GitHub.
-              </p>
-              <div className="grid grid-cols-2 gap-2">
-                <Input
-                  label="תגית התחלה"
-                  dir="ltr"
-                  value={aiGitFromTag}
-                  onChange={(e) => setAiGitFromTag(e.target.value)}
-                  placeholder="lesson1"
-                  error={fromTagError}
-                />
-                <Input
-                  label="תגית סיום"
-                  dir="ltr"
-                  value={aiGitToTag}
-                  onChange={(e) => setAiGitToTag(e.target.value)}
-                  placeholder="lesson3"
-                  error={toTagError}
-                />
-              </div>
-            </fieldset>
-          )}
           {aiReviewEnabled && (
-            <AiReferenceFilesPicker files={lessonFiles} value={aiReferenceFileIds} onChange={setAiReferenceFileIds} />
+            <CheckboxOption
+              checked={referenceFilesOn}
+              onChange={setReferenceFilesOn}
+              label="בדיקה לפי קבצי השיעור"
+            />
+          )}
+          {aiReviewEnabled && referenceFilesOn && (
+            <div className="pr-6">
+              <AiReferenceFilesPicker files={lessonFiles} value={aiReferenceFileIds} onChange={setAiReferenceFileIds} />
+            </div>
           )}
           <Button
             className="w-full"

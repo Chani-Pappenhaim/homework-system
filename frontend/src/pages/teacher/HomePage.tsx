@@ -16,6 +16,7 @@ import { submissionPath } from '@/components/lesson/LessonRoute';
 import { useQueryParam } from '@/hooks/useQueryParam';
 import { unwrap } from '@/lib/api-utils';
 import type { ReportRow } from '@/types';
+import { StudentGuideLink } from '@/components/ui/student-guide-link';
 
 // How often the dashboard refreshes the count of students online.
 const ONLINE_REFRESH_MS = 60_000;
@@ -117,6 +118,7 @@ export default function TeacherHomePage() {
         <Tape color="indigo" rotate={2.5} className="-top-2.5 left-8 w-20" />
         <div className="label mb-1">{greeting()} · {dateMeta} · {pending > 0 ? `${pending} הגשות ממתינות` : 'אין ממתינות'}</div>
         <h1 className="font-display text-2xl font-bold text-ink">שלום, {firstName}!</h1>
+        <StudentGuideLink className="mt-1" />
         <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-5">
           {kpis.map((k) => (
             <Link to={k.to} key={k.label} title={'title' in k ? k.title : undefined} className="text-right">

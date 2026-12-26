@@ -105,7 +105,13 @@ export async function assignmentStudents(assignmentId: string) {
   const submitted = new Set(
     (await prisma.submission.findMany({ where: { assignmentId }, select: { studentId: true } })).map((s) => s.studentId)
   );
-  return roster.map((s) => ({ id: s.id, name: s.name, email: s.email, submitted: submitted.has(s.id) }));
+  // Her GitHub username, so the teacher submitting for her sees whose repo is expected.
+  const github = new Map((await prisma.user.findMany({
+    where: { id: { in: roster.map((s) => s.id) } }, select: { id: true, githubUsername: true },
+  })).map((u) => [u.id, u.githubUsername]));
+  return roster.map((s) => ({
+    id: s.id, name: s.name, email: s.email, githubUsername: github.get(s.id) ?? null, submitted: submitted.has(s.id),
+  }));
 }
 
 /** Imports one assignment's submissions from the sheet above. */

@@ -298,8 +298,8 @@ export async function getStudentProfile(studentId: string) {
       groupNames: student.studentGroups.map((sg) => groupDisplayName(sg.group)),
       groups: student.studentGroups.map((sg) => ({ id: sg.groupId, name: groupDisplayName(sg.group) })),
       courses: [...studentCourses.values()],
-      extraCourses: student.courseAccess.map((c) => c.course.name),
-      extraLessons: student.lessonAccess.map((l) => l.lesson.topic),
+      extraCourses: student.courseAccess.map((c) => ({ id: c.courseId, name: c.course.name })),
+      extraLessons: student.lessonAccess.map((l) => ({ id: l.lessonId, name: l.lesson.topic })),
     },
     work,
     attendance: attendance.map((c) => ({

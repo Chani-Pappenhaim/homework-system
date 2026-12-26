@@ -142,7 +142,7 @@ describe('getStudentProfile', () => {
     const profile = await getStudentProfile('rachel');
     expect(profile.student).toMatchObject({
       groupNames: [expect.any(String)], groups: [{ id: 'g1', name: expect.any(String) }],
-      extraCourses: ['קורס נוסף'], emailVerified: false,
+      extraCourses: [{ id: 'c9', name: 'קורס נוסף' }], emailVerified: false,
     });
     expect(profile.work[0]).toMatchObject({ lessonId: 'l1', courseId: 'c1' });
     // Her courses are those her work, attendance and quizzes come from, each once.

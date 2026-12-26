@@ -32,8 +32,10 @@ export default function StudentCourseDetailPage(props: Partial<CoursePageProps>)
   if (isLoading) return <div className="p-6 font-sans text-ink/50">טוען…</div>;
   if (!course) return <div className="p-6 font-sans text-coral">קורס לא נמצא</div>;
 
-  const total = course.lessons.length;
-  const done = course.lessons.filter((l) => l.completed).length;
+  // Out of the lessons open to her: in a course she was let into lesson by lesson, the locked ones do not count.
+  const open = course.lessons.filter((l) => !l.locked);
+  const total = open.length;
+  const done = open.filter((l) => l.completed).length;
   const pct = total > 0 ? Math.round((done / total) * 100) : 0;
 
   return (
