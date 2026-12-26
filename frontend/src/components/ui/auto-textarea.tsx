@@ -15,11 +15,28 @@ const AutoTextarea = React.forwardRef<HTMLTextAreaElement, React.ComponentProps<
       if (!el) return;
       // Collapse first so the height can shrink again when text is deleted.
       el.style.height = 'auto';
+      // Inside a folded (hidden) section there is nothing to measure: a 0px
+      // height would hide the text for good, so it is measured once shown.
+      if (el.scrollHeight === 0) return;
       el.style.height = `${el.scrollHeight}px`;
     }, []);
 
     // Re-measure on every value change, including ones set programmatically.
     React.useLayoutEffect(resize, [value, resize]);
+
+    // ...and when the box is shown or its width changes (a section unfolds, the window narrows).
+    React.useEffect(() => {
+      const el = innerRef.current;
+      if (!el || typeof ResizeObserver === 'undefined') return;
+      let width = el.clientWidth;
+      const observer = new ResizeObserver(() => {
+        if (el.clientWidth === width) return;
+        width = el.clientWidth;
+        resize();
+      });
+      observer.observe(el);
+      return () => observer.disconnect();
+    }, [resize]);
 
     return (
       <textarea
