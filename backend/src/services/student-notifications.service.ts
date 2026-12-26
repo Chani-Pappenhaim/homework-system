@@ -13,3 +13,16 @@ export async function enqueueStudentEmail<T extends keyof EmailJobMap>(jobName: 
   const delay = quietDelayMs(new Date(), await getQuietHours());
   await enqueueEmail(jobName, data, delay > 0 ? { delay } : undefined);
 }
+
+/** How long a grade email waits for further edits before it goes out. */
+export const GRADE_UPDATE_DEBOUNCE_MS = 2 * 60 * 1000;
+
+/**
+ * Emails the student her feedback (and the content score, once published) for
+ * one submission. Edits made while the email waits - two minutes, or until
+ * quiet hours end - replace it, so she gets one email with the latest.
+ */
+export async function enqueueGradeUpdate(submissionId: string): Promise<void> {
+  const delay = Math.max(GRADE_UPDATE_DEBOUNCE_MS, quietDelayMs(new Date(), await getQuietHours()));
+  await enqueueEmail('grade-update', { submissionId }, { delay, debounceId: `grade-update:${submissionId}` });
+}

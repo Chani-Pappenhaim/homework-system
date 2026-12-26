@@ -13,6 +13,7 @@ import {
   studentReplyHtml,
   deadlineReportHtml,
   gradeApprovedHtml,
+  gradeUpdateHtml,
 } from './email.templates';
 
 // Decides *who* receives each email and *which* template renders it, then hands
@@ -133,6 +134,33 @@ export async function handleEmailJob(name: EmailJobName, data: EmailJobData): Pr
         to: d.studentEmail,
         subject: `הציון עבור "${d.assignmentTitle}" פורסם`,
         html: gradeApprovedHtml(d),
+      });
+      return;
+    }
+
+    case 'grade-update': {
+      const d = data as EmailJobMap['grade-update'];
+      const submission = await prisma.submission.findUnique({
+        where: { id: d.submissionId },
+        select: {
+          student: { select: { name: true, email: true } },
+          assignment: { select: { title: true } },
+          grade: { select: { feedback: true, contentScore: true, contentApproved: true } },
+        },
+      });
+      // Deleted since, or nothing left to tell her (the feedback was cleared, the score hidden again).
+      const feedback = submission?.grade?.feedback?.trim() ? submission.grade.feedback : null;
+      const score = submission?.grade?.contentApproved ? submission.grade.contentScore : null;
+      if (!submission || (feedback === null && score == null)) return;
+      if (!(await wantsNotifications(submission.student.email))) return;
+      await sendMail({
+        to: submission.student.email,
+        subject: score != null
+          ? `הציון עבור "${submission.assignment.title}" פורסם`
+          : `משוב חדש מהמורה על "${submission.assignment.title}"`,
+        html: gradeUpdateHtml({
+          studentName: submission.student.name, assignmentTitle: submission.assignment.title, feedback, contentScore: score,
+        }),
       });
       return;
     }

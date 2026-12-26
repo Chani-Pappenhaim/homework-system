@@ -50,6 +50,12 @@ export interface EmailJobMap {
     assignmentTitle: string;
     contentScore: number;
   };
+  /**
+   * The teacher's feedback, and the content score once published, for one
+   * submission. Only the id travels: the email reads what is current when it
+   * goes out, so a run of edits (or a night of them) sends the last one.
+   */
+  'grade-update': { submissionId: string };
 }
 
 export type EmailJobName = keyof EmailJobMap;

@@ -63,7 +63,7 @@ export async function importGrades(req: Request, res: Response) {
 
 export async function gradeSubmission(req: Request, res: Response) {
   try {
-    const grade = await gradesService.gradeSubmission(req.params.id as string, req.user!.userId, req.body);
+    const grade = await gradesService.gradeAndNotify(req.params.id as string, req.user!.userId, req.body);
     res.json({ success: true, data: { grade } });
   } catch (err: any) {
     sendError(res, err);

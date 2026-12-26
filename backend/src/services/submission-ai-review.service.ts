@@ -1,7 +1,7 @@
 import { prisma } from '../config/prisma';
 import { AppError } from '../utils/errors';
 import { aiReviewQueue } from '../infrastructure/queues/queues';
-import { enqueueStudentEmail } from './student-notifications.service';
+import { enqueueGradeUpdate } from './student-notifications.service';
 import { assertAiAvailable } from './ai-availability';
 
 // The teacher turned AI review off for the assignment.
@@ -149,15 +149,7 @@ export async function approveContentScore(submissionId: string, gradedById?: str
   });
 
   // Approving again (to save an edit) must not mail the student a second time.
-  if (claimed.count > 0) {
-    await enqueueStudentEmail('grade-approved', {
-      submissionId,
-      studentEmail: submission.student.email,
-      studentName: submission.student.name,
-      assignmentTitle: submission.assignment.title,
-      contentScore: grade.contentScore!,
-    });
-  }
+  if (claimed.count > 0) await enqueueGradeUpdate(submissionId);
 
   return grade;
 }

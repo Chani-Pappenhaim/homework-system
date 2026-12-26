@@ -8,7 +8,7 @@ vi.mock('../../src/config/prisma', () => ({
 }));
 vi.mock('../../src/infrastructure/queues/queues', () => ({ aiReviewQueue: { add: vi.fn() } }));
 const { enqueueMock } = vi.hoisted(() => ({ enqueueMock: vi.fn() }));
-vi.mock('../../src/services/student-notifications.service', () => ({ enqueueStudentEmail: enqueueMock }));
+vi.mock('../../src/services/student-notifications.service', () => ({ enqueueGradeUpdate: enqueueMock }));
 vi.mock('../../src/services/ai-availability', () => ({ assertAiAvailable: vi.fn() }));
 
 import { prisma } from '../../src/config/prisma';
