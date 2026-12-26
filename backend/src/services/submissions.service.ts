@@ -237,13 +237,18 @@ type TeacherSubmitPayload = {
 };
 
 /**
- * The teacher submits on a student's behalf. Unlike the student, she is not bound by the
- * assignment's submission methods, file types or an existing check. On time unless marked late.
+ * The teacher submits on a student's behalf, by the same rules the student
+ * submits by: the assignment's submission methods and file types, and a repo of
+ * the student's own GitHub account. Unlike the student she is not stopped by an
+ * existing check. On time unless marked late.
  */
 export async function submitForStudent(assignmentId: string, studentId: string, payload: TeacherSubmitPayload) {
   const uploaded: { url: string | null } = { url: null };
   try {
-    const assignment = await prisma.assignment.findUnique({ where: { id: assignmentId }, select: { id: true, deadline: true, allowGithub: true, allowFile: true, requireBoth: true } });
+    const assignment = await prisma.assignment.findUnique({
+      where: { id: assignmentId },
+      select: { id: true, deadline: true, allowGithub: true, allowFile: true, requireBoth: true, allowedTypes: true },
+    });
     if (!assignment) throw new AppError('Assignment not found', 'המטלה לא נמצאה', 404);
     const student = await prisma.user.findUnique({ where: { id: studentId }, select: { role: true, githubUsername: true } });
     if (student?.role !== 'STUDENT') throw new AppError('Student not found', 'התלמידה לא נמצאה', 404);
@@ -257,11 +262,24 @@ export async function submitForStudent(assignmentId: string, studentId: string, 
     let fileName: string | null = null;
     let githubUrl: string | null = null;
     if (payload.repo?.trim()) {
+      if (!assignment.allowGithub) throw new AppError('GitHub not allowed for this assignment', 'במטלה זו לא מגישים קישור GitHub', 400);
       const ref = parseRepoRef(payload.repo);
-      if (!ref) throw new AppError('Invalid repo', 'יש לכתוב שם ריפו, owner/repo או קישור מלא ל-GitHub', 400);
-      const owner = ref.owner ?? student.githubUsername;
+      if (!ref) throw new AppError('Invalid repo', 'יש לכתוב שם ריפו, או קישור מלא לריפו בחשבון ה-GitHub של התלמידה', 400);
+      const owner = student.githubUsername;
       if (!owner) {
-        throw new AppError('No GitHub username', 'לתלמידה לא מוגדר שם משתמש GitHub - יש לכתוב owner/repo או קישור מלא', 400);
+        throw new AppError(
+          'No GitHub username',
+          'לתלמידה לא מוגדר שם משתמש GitHub. אפשר להוסיף אותו ב"עריכת פרטים" בדף התלמידה, ואז להגיש',
+          400
+        );
+      }
+      // Her own repo only, as when she submits: a link to someone else's account is refused.
+      if (ref.owner && ref.owner.toLowerCase() !== owner.toLowerCase()) {
+        throw new AppError(
+          `Repo owner ${ref.owner} is not the student (${owner})`,
+          `הריפו שייך לחשבון ${ref.owner}, ולא לחשבון ה-GitHub של התלמידה (${owner})`,
+          400
+        );
       }
       const repoStatus = await getRepoStatus(owner, ref.repo);
       if (repoStatus === 'missing') {
@@ -272,6 +290,15 @@ export async function submitForStudent(assignmentId: string, studentId: string, 
       }
       githubUrl = `https://github.com/${owner}/${ref.repo}`;
     } else if (payload.file) {
+      if (!assignment.allowFile) throw new AppError('File upload not allowed for this assignment', 'במטלה זו לא מגישים קובץ', 400);
+      const ext = payload.file.originalName.split('.').pop()?.toLowerCase() ?? '';
+      if (assignment.allowedTypes.length > 0 && !assignment.allowedTypes.includes(ext)) {
+        throw new AppError(
+          `File type not allowed. Allowed: ${assignment.allowedTypes.join(', ')}`,
+          `סוג הקובץ אינו מורשה במטלה זו. סוגים מותרים: ${assignment.allowedTypes.join(', ')}`,
+          400
+        );
+      }
       fileUrl = (await uploadBuffer(payload.file.buffer, payload.file.mimeType, 'submissions', payload.file.originalName)).url;
       uploaded.url = fileUrl;
       fileName = payload.file.originalName;

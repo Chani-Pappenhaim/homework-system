@@ -1153,7 +1153,7 @@ describe('submissions.service.deleteSubmissionAsTeacher', () => {
 
 describe('submissions.service.submitForStudent', () => {
   beforeEach(() => {
-    p.assignment.findUnique.mockResolvedValue({ id: 'a1' });
+    p.assignment.findUnique.mockResolvedValue({ id: 'a1', allowGithub: true, allowFile: true, allowedTypes: [], requireBoth: false });
     p.user.findUnique.mockResolvedValue({ role: 'STUDENT', githubUsername: 'dina' });
     p.submission.findUnique.mockResolvedValue(null);
     p.aiReviewCarryover.findUnique.mockResolvedValue(null);
@@ -1170,10 +1170,35 @@ describe('submissions.service.submitForStudent', () => {
     expect(assertAccessMock).not.toHaveBeenCalled();
   });
 
-  it('takes a full link and the late mark', async () => {
+  it('takes a full link to her own repo, and the late mark', async () => {
     repoStatusMock.mockResolvedValue('exists');
-    const sub = await submitForStudent('a1', 's1', { repo: 'https://github.com/other/proj', isLate: true });
-    expect(sub).toMatchObject({ githubUrl: 'https://github.com/other/proj', isLate: true });
+    const sub = await submitForStudent('a1', 's1', { repo: 'https://github.com/Dina/proj', isLate: true });
+    expect(sub).toMatchObject({ githubUrl: 'https://github.com/dina/proj', isLate: true });
+  });
+
+  it("refuses a repo of another person's GitHub account", async () => {
+    await expect(submitForStudent('a1', 's1', { repo: 'https://github.com/other/proj' }))
+      .rejects.toMatchObject({ status: 400, clientMessage: expect.stringContaining('other') });
+    expect(repoStatusMock).not.toHaveBeenCalled();
+    expect(p.submission.create).not.toHaveBeenCalled();
+  });
+
+  it('refuses a repo for a student with no GitHub username, saying where to add it', async () => {
+    p.user.findUnique.mockResolvedValue({ role: 'STUDENT', githubUsername: null });
+    await expect(submitForStudent('a1', 's1', { repo: 'hw1' }))
+      .rejects.toMatchObject({ status: 400, clientMessage: expect.stringContaining('עריכת פרטים') });
+  });
+
+  it("keeps to the assignment's submission methods and file types, before uploading anything", async () => {
+    p.assignment.findUnique.mockResolvedValue({ id: 'a1', allowGithub: false, allowFile: true, allowedTypes: ['pdf'], requireBoth: false });
+    await expect(submitForStudent('a1', 's1', { repo: 'hw1' })).rejects.toMatchObject({ status: 400 });
+    await expect(submitForStudent('a1', 's1', { file: { buffer: Buffer.from('x'), originalName: 'a.zip', mimeType: 'x' } }))
+      .rejects.toMatchObject({ status: 400 });
+    p.assignment.findUnique.mockResolvedValue({ id: 'a1', allowGithub: true, allowFile: false, allowedTypes: [], requireBoth: false });
+    await expect(submitForStudent('a1', 's1', { file: { buffer: Buffer.from('x'), originalName: 'a.pdf', mimeType: 'x' } }))
+      .rejects.toMatchObject({ status: 400 });
+    expect(uploadMock).not.toHaveBeenCalled();
+    expect(p.submission.create).not.toHaveBeenCalled();
   });
 
   it('marks the submission as made by the teacher only when she chose to show it', async () => {

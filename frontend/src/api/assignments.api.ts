@@ -19,7 +19,7 @@ export const assignmentsApi = {
 
   /** The course's students, each with whether she already submitted - for the teacher to submit for one. */
   students: (id: string) =>
-    api.get<{ success: true; data: { students: { id: string; name: string; email: string; submitted: boolean }[] } }>(`/assignments/${id}/students`),
+    api.get<{ success: true; data: { students: { id: string; name: string; email: string; githubUsername?: string | null; submitted: boolean }[] } }>(`/assignments/${id}/students`),
 
   submitForStudent: (id: string, data: { studentId: string; isLate: boolean; showToStudent?: boolean; repo?: string; file?: File }) => {
     const form = new FormData();

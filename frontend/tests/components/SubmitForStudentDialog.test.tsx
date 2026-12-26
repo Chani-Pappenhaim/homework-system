@@ -38,3 +38,28 @@ describe('SubmitForStudentDialog', () => {
     expect(screen.getByText('ההגשה החדשה תחליף את ההגשה הקיימת שלה.')).toBeInTheDocument();
   });
 });
+
+describe("SubmitForStudentDialog - the assignment's own rules", () => {
+  it('offers only the file upload, of the allowed types, when the assignment takes only files', async () => {
+    renderWithProviders(
+      <SubmitForStudentDialog assignmentId="a1" rules={{ allowGithub: false, allowFile: true, allowedTypes: ['pdf'] }} open onOpenChange={() => {}} />,
+    );
+    await screen.findByRole('combobox');
+    expect(screen.queryByRole('button', { name: 'קישור ל-GitHub' })).not.toBeInTheDocument();
+    expect(screen.queryByPlaceholderText('https://github.com/user/repo')).not.toBeInTheDocument();
+    expect(screen.getByText('קבצים מורשים: pdf')).toBeInTheDocument();
+  });
+
+  it("names the student's own GitHub account, and says when she has none", async () => {
+    students.mockResolvedValue({ data: { success: true, data: { students: [
+      { id: 's1', name: 'דינה', email: 'd@x.com', githubUsername: 'dina', submitted: false },
+      { id: 's2', name: 'רחל', email: 'r@x.com', githubUsername: null, submitted: false },
+    ] } } });
+    renderWithProviders(<SubmitForStudentDialog assignmentId="a1" rules={{ allowGithub: true, allowFile: false }} open onOpenChange={() => {}} />);
+    await userEvent.selectOptions(await screen.findByRole('combobox'), await screen.findByRole('option', { name: 'דינה' }));
+    expect(screen.getByText('github.com/dina')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'קובץ' })).not.toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByRole('combobox'), screen.getByRole('option', { name: 'רחל' }));
+    expect(screen.getByText(/לתלמידה לא מוגדר שם משתמש GitHub/)).toBeInTheDocument();
+  });
+});

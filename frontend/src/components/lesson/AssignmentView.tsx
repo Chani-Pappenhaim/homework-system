@@ -132,6 +132,7 @@ export function AssignmentView({
       <GradesImportDialog assignmentId={assignment.id} open={gradesImportOpen} onOpenChange={setGradesImportOpen} />
       <SubmitForStudentDialog
         assignmentId={assignment.id}
+        rules={assignment}
         open={submitForOpen}
         onOpenChange={setSubmitForOpen}
         onSubmitted={(id) => { onSectionChange('submissions'); onSelectSubmission(id); }}
