@@ -108,7 +108,9 @@ describe('AssignmentModal', () => {
 
   it('saves the git tags of an exercise given in parts, and an emptied tag as none', async () => {
     renderModal({ id: 'a1', title: 'T', description: 'D', deadline: null, aiGitFromTag: 'lesson1', aiGitToTag: 'lesson2' } as never);
-    expect(screen.getByLabelText('תגית התחלה')).toHaveValue('lesson1');
+    // Saved tags open their box.
+    expect(screen.getByRole('checkbox', { name: /תרגיל בהמשכים/ })).toBeChecked();
+    expect(screen.getByLabelText('תגית התחלה (רשות)')).toHaveValue('lesson1');
     await userEvent.clear(screen.getByLabelText('תגית סיום'));
     await userEvent.click(screen.getByRole('button', { name: 'שמרי שינויים' }));
     await waitFor(() => expect(update).toHaveBeenCalledWith('a1', expect.objectContaining({
@@ -119,12 +121,13 @@ describe('AssignmentModal', () => {
   it('will not save a tag name GitHub cannot take, or the same tag twice', async () => {
     renderModal({ id: 'a1', title: 'T', description: 'D', deadline: null } as never);
     const save = screen.getByRole('button', { name: 'שמרי שינויים' });
+    await userEvent.click(screen.getByRole('checkbox', { name: /תרגיל בהמשכים/ }));
     await userEvent.type(screen.getByLabelText('תגית סיום'), 'שיעור 3');
     expect(save).toBeDisabled();
     await userEvent.clear(screen.getByLabelText('תגית סיום'));
     await userEvent.type(screen.getByLabelText('תגית סיום'), 'lesson3');
     expect(save).toBeEnabled();
-    await userEvent.type(screen.getByLabelText('תגית התחלה'), 'lesson3');
+    await userEvent.type(screen.getByLabelText('תגית התחלה (רשות)'), 'lesson3');
     expect(screen.getByText('תגית הסיום זהה לתגית ההתחלה')).toBeInTheDocument();
     expect(save).toBeDisabled();
   });
@@ -168,6 +171,7 @@ describe('AssignmentModal', () => {
 describe('AssignmentModal - the lesson files the AI review relies on', () => {
   it('reads no lesson file until the teacher ticks one', async () => {
     renderModal({ id: 'a1', title: 'T', description: 'D', deadline: null } as never);
+    await userEvent.click(screen.getByRole('checkbox', { name: 'בדיקה לפי קבצי השיעור' }));
     expect(screen.getByRole('checkbox', { name: /מצגת.pdf/ })).not.toBeChecked();
     expect(screen.getByText('(מוסתר מהתלמידות)')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'שמרי שינויים' }));
@@ -176,6 +180,7 @@ describe('AssignmentModal - the lesson files the AI review relies on', () => {
 
   it('sends the files the teacher ticked', async () => {
     renderModal({ id: 'a1', title: 'T', description: 'D', deadline: null } as never);
+    await userEvent.click(screen.getByRole('checkbox', { name: 'בדיקה לפי קבצי השיעור' }));
     await userEvent.click(screen.getByRole('checkbox', { name: /דוגמה.js/ }));
     await userEvent.click(screen.getByRole('button', { name: 'שמרי שינויים' }));
     await waitFor(() => expect(update).toHaveBeenCalledWith('a1', expect.objectContaining({ aiReferenceFileIds: ['f2'] })));
@@ -240,11 +245,36 @@ describe('AssignmentModal - explanations only for ticked options', () => {
   it('offers a lesson file whose stored name has no extension, going by its type', () => {
     const files = [{ id: 'f9', lessonId: 'l1', name: 'סיכום שיעור', extension: 'pdf', url: 'u9', uploadedAt: '2026-01-01' }] as never[];
     renderModal('new', undefined, files);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'בדיקה לפי קבצי השיעור' }));
     expect(screen.getByRole('checkbox', { name: /סיכום שיעור/ })).toBeInTheDocument();
   });
 
   it('says why no file is offered when the lesson has none the AI can read', () => {
     renderModal('new', undefined, []);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'בדיקה לפי קבצי השיעור' }));
     expect(screen.getByText(/יש להעלות אותם קודם בלשונית "קבצים"/)).toBeInTheDocument();
+  });
+
+  it('keeps the git tags and the lesson files folded until their box is ticked', () => {
+    renderModal('new');
+    expect(screen.queryByLabelText('תגית סיום')).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: /מצגת.pdf/ })).not.toBeInTheDocument();
+  });
+
+  it('offers the git tags only for an assignment handed in through GitHub, with or without AI', async () => {
+    renderModal({ id: 'a1', title: 'T', description: 'D', deadline: null, allowGithub: false, allowFile: true, aiReviewEnabled: false } as never);
+    expect(screen.queryByRole('checkbox', { name: /תרגיל בהמשכים/ })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'קישור ל-GitHub' }));
+    expect(screen.getByRole('checkbox', { name: /תרגיל בהמשכים/ })).toBeInTheDocument();
+  });
+
+  it('clears the saved tags and files once their boxes are unticked', async () => {
+    renderModal({ id: 'a1', title: 'T', description: 'D', deadline: null, aiGitToTag: 'lesson2', aiReferenceFileIds: ['f1'] } as never);
+    await userEvent.click(screen.getByRole('checkbox', { name: /תרגיל בהמשכים/ }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'בדיקה לפי קבצי השיעור' }));
+    await userEvent.click(screen.getByRole('button', { name: 'שמרי שינויים' }));
+    await waitFor(() => expect(update).toHaveBeenCalledWith('a1', expect.objectContaining({
+      aiGitFromTag: null, aiGitToTag: null, aiReferenceFileIds: [],
+    })));
   });
 });
