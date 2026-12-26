@@ -347,8 +347,22 @@ export default function StudentDetailPage() {
             ))}
           </span>
         )}
-        {student.extraCourses.length > 0 && <span className="text-xs">קורסים נוספים: {student.extraCourses.join(', ')}</span>}
-        {student.extraLessons.length > 0 && <span className="text-xs">שיעורים נוספים: {student.extraLessons.join(', ')}</span>}
+        {student.extraCourses.length > 0 && (
+          <span className="text-xs">
+            קורסים נוספים:{' '}
+            {student.extraCourses.map((c, i) => (
+              <span key={c.id}>{i > 0 && ', '}<Link to={coursePage(c.id)} className={linkClass}>{c.name}</Link></span>
+            ))}
+          </span>
+        )}
+        {student.extraLessons.length > 0 && (
+          <span className="text-xs">
+            שיעורים נוספים:{' '}
+            {student.extraLessons.map((l, i) => (
+              <span key={l.id}>{i > 0 && ', '}<Link to={lessonPage(l.id)} className={linkClass}>{l.name}</Link></span>
+            ))}
+          </span>
+        )}
         {messages.some((m) => m.unread > 0) && (
           <span className="inline-flex items-center gap-1 text-xs text-coral"><MessageSquare size={13} /> יש הודעות שלא נקראו</span>
         )}

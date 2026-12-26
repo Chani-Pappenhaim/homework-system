@@ -89,3 +89,14 @@ describe('Teacher student page - resetting her password', () => {
     expect(await screen.findByText('התלמידה לא נמצאה')).toBeInTheDocument();
   });
 });
+
+describe('Teacher student page - courses and lessons she was let into', () => {
+  it('links each to its own page, like her group', async () => {
+    profile.mockResolvedValue({ data: { data: { ...data, student: {
+      ...data.student, extraCourses: [{ id: 'c9', name: 'קורס נוסף' }], extraLessons: [{ id: 'l9', name: 'שיעור נוסף' }],
+    } } } });
+    renderPage();
+    expect(await screen.findByRole('link', { name: 'קורס נוסף' })).toHaveAttribute('href', '/teacher/courses/c9');
+    expect(screen.getByRole('link', { name: 'שיעור נוסף' })).toHaveAttribute('href', '/teacher/lessons/l9');
+  });
+});

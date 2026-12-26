@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { Clock, TrendingUp, ArrowLeft, Download } from 'lucide-react';
+import { Clock, TrendingUp, ArrowLeft } from 'lucide-react';
 import { SearchField } from '@/components/ui/search-field';
 import { useQueryParam } from '@/hooks/useQueryParam';
 import useAuthStore from '@/store/authStore';
@@ -13,6 +13,7 @@ import { unwrap } from '@/lib/api-utils';
 import type { PendingAssignment } from '@/types';
 import { studentAssignmentPath } from '@/components/lesson/LessonRoute';
 import { sortCourses } from '@/lib/sort';
+import { StudentGuideLink } from '@/components/ui/student-guide-link';
 
 // Slight rotation per card gives the row a hand-tacked, sheet-on-a-board look.
 const CARD_ACCENTS = ['clay', 'indigo', 'sage', 'butter', 'coral'] as const;
@@ -74,13 +75,7 @@ export default function StudentHomePage() {
                 {groupNames.length > 1 ? 'קבוצות: ' : 'קבוצה: '}{groupNames.join(', ')}
               </p>
             )}
-            <a
-              href="/student-guide.docx"
-              download="מדריך לתלמידה.docx"
-              className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-indigo hover:underline"
-            >
-              <Download size={13} /> הורדת מדריך לתלמידה
-            </a>
+            <StudentGuideLink className="mt-2" />
           </div>
           {courses.length > 0 && (
             <SearchField value={search} onChange={setSearch} placeholder="חיפוש קורס" className="bg-ground/60 sm:w-56" />

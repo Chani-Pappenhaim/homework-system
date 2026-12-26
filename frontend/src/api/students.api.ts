@@ -35,8 +35,8 @@ export interface StudentProfile {
     groups: Array<{ id: string; name: string }>;
     /** The courses her work or attendance come from. */
     courses: Array<{ id: string; name: string }>;
-    extraCourses: string[];
-    extraLessons: string[];
+    extraCourses: { id: string; name: string }[];
+    extraLessons: { id: string; name: string }[];
   };
   work: Array<{
     assignmentId: string;

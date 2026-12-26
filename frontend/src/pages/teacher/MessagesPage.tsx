@@ -546,7 +546,7 @@ function ThreadSubtitle({ thread }: { thread: MessageDetailDTO }) {
       <p className="mt-0.5 text-xs text-ink-soft">
         {isGroup
           ? `${threadName(thread)} · ${AUDIENCE_BADGE[thread.audience as GroupAudience]}`
-          : `${thread.student?.name ?? ''} · ${thread.student?.email ?? ''}`}
+          : <>{thread.student?.name ?? ''} · <LtrText>{thread.student?.email ?? ''}</LtrText></>}
         {' · '}{formatDateTime(thread.createdAt)}
       </p>
       {isGroup && thread.participants && (
